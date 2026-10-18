@@ -383,7 +383,7 @@ def _assignment_interval(ctx: SolverContext, day_dates: dict, day: str, assignme
 
 
 def avoid_day_after_night(ctx: SolverContext) -> None:
-    """Enforces 24h day-to-night and 48h night-to-day rest, including training."""
+    """Enforces 25h day-to-night and 48h night-to-day rest, including training."""
     ordered_days = list(dict.fromkeys(ctx.previous_week_schedule + ctx.week_schedule))
     uses_fallback_dates = not ctx.day_dates
     day_dates = dict(ctx.day_dates) or {

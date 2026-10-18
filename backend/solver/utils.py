@@ -152,12 +152,12 @@ def violates_day_night_rest(
     next_interval,
     next_is_night: bool,
 ) -> bool:
-    """Apply the shared 24h day-to-night and 48h night-to-day rule."""
+    """Apply the shared 25h day-to-night and 48h night-to-day rule."""
     previous_start, previous_end = previous_interval
     next_start, _ = next_interval
     if next_start <= previous_start or previous_is_night == next_is_night:
         return False
-    required_rest = timedelta(hours=48 if previous_is_night else 24)
+    required_rest = timedelta(hours=48 if previous_is_night else 25)
     return next_start - previous_end < required_rest
 
 
