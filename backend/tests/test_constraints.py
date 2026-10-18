@@ -15,9 +15,9 @@ from solver.constraints.hard import (
 )
 from solver.constraints.mixed import limit_weekly_nights_and_hours
 from solver.constraints.soft import (
-    balance_full_weekends,
     balance_paid_hours,
     balance_paid_hours_by_period,
+    penalize_non_alternating_weekends,
     penalize_rolling_5_day_workload,
     penalize_weekend_monday_nights,
     reward_coworker_preferences,
@@ -79,13 +79,13 @@ def _weekend_accounting_context(
         planning=planning,
         model=model,
         min_free_weekends_per_horizon=min_free_weekends,
-        weekend_balancing_objective=0,
     )
 
 
 def _monthly_sunday_context(
     forced_shifts=(),
     *,
+    previous_shifts=None,
     min_free_weekends=4,
     include_in_balance=True,
     unavailable=(),
@@ -97,18 +97,26 @@ def _monthly_sunday_context(
 ):
     model = cp_model.CpModel()
     dates = [month_start + timedelta(days=index) for index in range(days_in_month)]
+    previous_dates = (
+        []
+        if previous_shifts is None
+        else [month_start - timedelta(days=index) for index in range(7, 0, -1)]
+    )
+    all_dates = previous_dates + dates
     abbreviations = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
-    days = [
+    all_days = [
         f"{abbreviations[day_date.weekday()]}. {day_date.strftime('%d-%m')}"
-        for day_date in dates
+        for day_date in all_dates
     ]
+    previous_days = all_days[: len(previous_dates)]
+    days = all_days[len(previous_dates) :]
     assignments = ["Jour", "Nuit"]
-    forced = set(forced_shifts)
+    forced = set(forced_shifts) | set(previous_shifts or [])
     planning = {
         ("Agent", day, assignment): model.NewBoolVar(
             f"planning_Agent_{day}_{assignment}"
         )
-        for day in days
+        for day in all_days
         for assignment in assignments
     }
     for (_, day, assignment), variable in planning.items():
@@ -116,7 +124,7 @@ def _monthly_sunday_context(
 
     labels_by_full_date = {
         day_date.strftime("%d-%m-%Y"): day
-        for day, day_date in zip(days, dates)
+        for day, day_date in zip(all_days, all_dates)
     }
     return SimpleNamespace(
         agents=[
@@ -142,12 +150,16 @@ def _monthly_sunday_context(
             ),
         },
         week_schedule=days,
-        previous_week_schedule=[],
-        initial_shifts={},
-        day_dates=dict(zip(days, dates)),
+        previous_week_schedule=previous_days,
+        initial_shifts=(
+            {} if previous_shifts is None else {"Agent": list(previous_shifts)}
+        ),
+        day_dates=dict(zip(all_days, all_dates)),
         planning=planning,
         model=model,
         min_free_weekends_per_horizon=min_free_weekends,
+        weekend_alternation_penalty=1000,
+        weekend_alternation_objective=0,
         training_hours_by_day={
             ("Agent", labels_by_full_date[date_value]): 70
             for date_value in training
@@ -258,15 +270,116 @@ def test_monthly_sunday_minimum_rejects_impossible_configuration():
         enforce_min_free_weekends_per_horizon(ctx)
 
 
-def test_weekend_balance_counts_friday_night():
-    ctx = _weekend_accounting_context(
-        "Ven. 09-01", "Nuit", min_free_weekends=0, agent_names=("Agent", "Free")
-    )
-    balance_full_weekends(ctx)
+@pytest.mark.parametrize(
+    ("forced_shifts", "expected_repetitions"),
+    [
+        ([], 3),
+        (
+            [
+                ("Sam. 10-01", "Jour"),
+                ("Dim. 11-01", "Jour"),
+                ("Sam. 24-01", "Jour"),
+                ("Dim. 25-01", "Jour"),
+            ],
+            0,
+        ),
+        ([("Ven. 09-01", "Nuit")], 3),
+        ([("Ven. 09-01", "Nuit"), ("Lun. 12-01", "Jour")], 1),
+    ],
+)
+def test_weekend_alternation_uses_regulatory_night_boundaries(
+    forced_shifts, expected_repetitions
+):
+    ctx = _monthly_sunday_context(forced_shifts, min_free_weekends=0)
+    penalize_non_alternating_weekends(ctx)
 
     solver = cp_model.CpSolver()
     assert solver.Solve(ctx.model) == cp_model.OPTIMAL
-    assert solver.Value(ctx.weekend_balancing_objective) == 1
+    assert solver.Value(ctx.weekend_alternation_objective) == expected_repetitions
+
+
+@pytest.mark.parametrize("fixed_work", ["training", "external"])
+def test_weekend_alternation_counts_fixed_monday_work(fixed_work):
+    ctx = _monthly_sunday_context(
+        [("Ven. 09-01", "Nuit")],
+        min_free_weekends=0,
+        **{fixed_work: ["12-01-2026"]},
+    )
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == 1
+
+
+@pytest.mark.parametrize(
+    ("previous_shifts", "expected_repetitions"),
+    [
+        ([], 1),
+        (
+            [("Sam. 27-12", "Jour"), ("Dim. 28-12", "Jour")],
+            0,
+        ),
+    ],
+)
+def test_weekend_alternation_uses_previous_schedule(
+    previous_shifts, expected_repetitions
+):
+    ctx = _monthly_sunday_context(
+        [
+            ("Sam. 10-01", "Jour"),
+            ("Dim. 11-01", "Jour"),
+            ("Sam. 24-01", "Jour"),
+            ("Dim. 25-01", "Jour"),
+        ],
+        previous_shifts=previous_shifts,
+        min_free_weekends=0,
+    )
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == expected_repetitions
+
+
+@pytest.mark.parametrize(
+    "absence",
+    [
+        {"unavailable": ["04-01-2026"]},
+        {"vacations": [{"start": "04-01-2026", "end": "04-01-2026"}]},
+    ],
+)
+def test_weekend_alternation_counts_absence_as_free(absence):
+    ctx = _monthly_sunday_context(
+        [
+            ("Sam. 10-01", "Jour"),
+            ("Dim. 11-01", "Jour"),
+            ("Sam. 24-01", "Jour"),
+            ("Dim. 25-01", "Jour"),
+        ],
+        previous_shifts=[
+            ("Sam. 27-12", "Jour"),
+            ("Dim. 28-12", "Jour"),
+        ],
+        min_free_weekends=0,
+        **absence,
+    )
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == 0
+
+
+def test_weekend_alternation_excludes_occasional_agent():
+    ctx = _monthly_sunday_context(
+        min_free_weekends=0, include_in_balance=False
+    )
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == 0
 
 
 def _weekend_monday_night_context(agent_names, night_assignments=None, penalty=500):

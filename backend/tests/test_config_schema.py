@@ -158,6 +158,32 @@ def test_schema_rejects_negative_weekend_monday_night_penalty():
     )
 
 
+@pytest.mark.parametrize("penalty", [0, 1000])
+def test_schema_accepts_weekend_alternation_penalty(penalty):
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["solver"]["weekend_alternation_penalty"] = penalty
+
+    validator = Draft202012Validator(schema)
+
+    assert list(validator.iter_errors(example)) == []
+
+
+def test_schema_rejects_negative_weekend_alternation_penalty():
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["solver"]["weekend_alternation_penalty"] = -1
+
+    validator = Draft202012Validator(schema)
+    errors = list(validator.iter_errors(example))
+
+    assert errors != []
+    assert any(
+        "weekend_alternation_penalty" in "/".join(str(part) for part in error.path)
+        for error in errors
+    )
+
+
 @pytest.mark.parametrize("score", [-2, 0, 2])
 def test_schema_accepts_coworker_preference_score(score):
     schema = _load_json(SCHEMA_PATH)
