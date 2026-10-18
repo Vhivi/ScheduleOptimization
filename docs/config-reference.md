@@ -266,9 +266,21 @@ Supported keys:
   - Maximum paid-hour balance gap between agents inside each period, in tenths of hours.
 - `optimize_period_balance` (boolean, default `false`)
 - `period_balance_weight` (integer, default `2`)
+- `min_free_weekends_per_horizon` (integer, default `0`)
+  - On a complete calendar month, minimum number of qualifying Sundays for each
+    agent with `include_in_balance: true`.
+  - A Sunday qualifies when it is entirely free of work and is adjacent to an
+    entirely free Saturday or Monday. Overnight shifts count on every civil day
+    they overlap; training and external assignments count as work.
+  - Leave and unavailability do not count as planned regulatory rest. The check
+    is skipped for incomplete months and does not calculate the three-month average.
 - `weekend_monday_night_penalty` (integer, default `500`)
   - Objective penalty applied once per agent for each consecutive Saturday, Sunday, and Monday all worked on night assignments.
   - Higher values make this sequence less desirable without making it infeasible; set to `0` to disable the preference.
+- `split_weekend_penalty` (integer, default `1000`)
+  - Soft penalty when work overlaps only Saturday or only Sunday of a civil weekend.
+  - Overnight shifts, training, and external assignments are included. Set to `0`
+    to disable this company preference.
 - `coworker_preference_weight` (integer, default `50`)
   - Multiplies coworker preference scores in the soft objective.
   - Set to `0` to disable coworker preferences without removing them from agents.
