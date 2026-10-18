@@ -6,10 +6,7 @@ from ..catalog import is_night_assignment
 from ..context import SolverContext
 from ..registry import ConstraintRegistry
 from ..utils import interval_hour_contribution_tenths, split_by_month_or_period
-from .hard import (
-    _weekend_pairs,
-    _weekend_work_sum,
-)
+from .hard import _calendar_day_work_var
 
 def _agents_in_paid_hours_balance(ctx: SolverContext) -> list[dict]:
     """Return agents participating in paid-hours balance constraints."""
@@ -37,7 +34,7 @@ def register(registry: ConstraintRegistry) -> None:
     The registered constraints are:
     - balance_paid_hours: Balances paid hours across all agents in the week's schedule.
     - balance_paid_hours_by_period: Balances paid hours across all agents in each period of the week's schedule.
-    - balance_full_weekends: Balances full weekends across all agents in the week's schedule.
+    - penalize_non_alternating_weekends: Favors alternating worked and free weekends.
     - penalize_weekend_monday_nights: Penalizes Saturday/Sunday/Monday night sequences.
     - reward_coworker_preferences: Scores agents assigned together.
 
@@ -46,7 +43,7 @@ def register(registry: ConstraintRegistry) -> None:
     """
     registry.register_soft(balance_paid_hours)
     registry.register_soft(balance_paid_hours_by_period)
-    registry.register_soft(balance_full_weekends)
+    registry.register_soft(penalize_non_alternating_weekends)
     registry.register_soft(penalize_rolling_5_day_workload)
     registry.register_soft(penalize_weekend_monday_nights)
     registry.register_soft(reward_coworker_preferences)
@@ -298,59 +295,95 @@ def balance_paid_hours_by_period(ctx: SolverContext) -> None:
     ctx.period_balancing_objective = cp_model.LinearExpr.Sum(period_balancing_terms)
 
 
-def balance_full_weekends(ctx: SolverContext) -> None:
-    """
-    Balances worked weekends among agents.
+def _alternation_free_weekend_var(ctx: SolverContext, agent_name: str, sunday):
+    known_dates = {day_date.date() for day_date in ctx.day_dates.values()}
+    friday = sunday - timedelta(days=2)
+    saturday = sunday - timedelta(days=1)
+    monday = sunday + timedelta(days=1)
+    if saturday.date() not in known_dates or sunday.date() not in known_dates:
+        return None
 
-    A weekend is worked when an assignment overlaps any part of Saturday or Sunday.
-
-    For each agent, adds a integer variable to count the number of weekends the agent
-    works. Adds constraints to ensure that the variable is equal to the sum of the
-    boolean variables representing the agent's work on each weekend.
-
-    Adds a minimization objective to minimize the difference between the maximum and
-    minimum number of weekends worked by all agents. Adds a quadratic objective to
-    minimize the squared difference between the number of weekends worked by each agent
-    and the target number of weekends per agent.
-
-    :param ctx: The solver context containing the problem data and the model.
-    :type ctx: SolverContext
-    """
-    weekend_pairs = _weekend_pairs(ctx)
-    total_weekends = len(weekend_pairs)
-    target_weekends_per_agent = total_weekends // len(ctx.agents)
-
-    weekends_worked = {}
-    for agent in ctx.agents:
-        agent_name = agent["name"]
-        weekends_worked[agent_name] = ctx.model.NewIntVar(
-            0, total_weekends, f"weekends_worked_{agent_name}"
+    suffix = sunday.strftime("%Y_%m_%d")
+    sunday_work = _calendar_day_work_var(
+        ctx, agent_name, sunday, f"alternation_sunday_{suffix}"
+    )
+    adjacent_rests = []
+    if friday.date() in known_dates:
+        saturday_work = _calendar_day_work_var(
+            ctx, agent_name, saturday, f"alternation_saturday_{suffix}"
         )
+        adjacent_rests.append(1 - saturday_work)
+    if monday.date() in known_dates:
+        monday_work = _calendar_day_work_var(
+            ctx, agent_name, monday, f"alternation_monday_{suffix}"
+        )
+        adjacent_rests.append(1 - monday_work)
+    if not adjacent_rests:
+        return None
 
-        weekend_count = []
-        for saturday, sunday in weekend_pairs:
-            works_weekend = ctx.model.NewBoolVar(
-                f"{agent_name}_works_weekend_{saturday}_{sunday}"
+    has_adjacent_rest = ctx.model.NewBoolVar(
+        f"{agent_name}_alternation_adjacent_rest_{suffix}"
+    )
+    ctx.model.Add(has_adjacent_rest <= sum(adjacent_rests))
+    for adjacent_rest in adjacent_rests:
+        ctx.model.Add(has_adjacent_rest >= adjacent_rest)
+
+    free_weekend = ctx.model.NewBoolVar(
+        f"{agent_name}_alternation_free_weekend_{suffix}"
+    )
+    ctx.model.Add(free_weekend <= 1 - sunday_work)
+    ctx.model.Add(free_weekend <= has_adjacent_rest)
+    ctx.model.Add(free_weekend >= has_adjacent_rest - sunday_work)
+    return free_weekend
+
+
+def penalize_non_alternating_weekends(ctx: SolverContext) -> None:
+    """Penalize consecutive weekends with the same worked/free state."""
+    if ctx.weekend_alternation_penalty == 0 or not ctx.day_dates:
+        ctx.weekend_alternation_objective = 0
+        return
+
+    current_dates = {
+        ctx.day_dates[day].date()
+        for day in ctx.week_schedule
+        if day in ctx.day_dates
+    }
+    current_sundays = sorted(
+        day_date
+        for day_date in ctx.day_dates.values()
+        if day_date.date() in current_dates and day_date.weekday() == 6
+    )
+    if not current_sundays:
+        ctx.weekend_alternation_objective = 0
+        return
+
+    previous_sundays = sorted(
+        ctx.day_dates[day]
+        for day in ctx.previous_week_schedule
+        if day in ctx.day_dates
+        and ctx.day_dates[day].weekday() == 6
+        and ctx.day_dates[day] < current_sundays[0]
+    )
+    sundays = previous_sundays[-1:] + current_sundays
+    repetitions = []
+    for agent in _agents_in_paid_hours_balance(ctx):
+        free_weekends = [
+            _alternation_free_weekend_var(ctx, agent["name"], sunday)
+            for sunday in sundays
+        ]
+        for previous_free, current_free in zip(
+            free_weekends, free_weekends[1:]
+        ):
+            if previous_free is None or current_free is None:
+                continue
+            changed = ctx.model.NewBoolVar(
+                f"{agent['name']}_weekend_changed_{len(repetitions)}"
             )
-            weekend_work = _weekend_work_sum(ctx, agent_name, saturday, sunday)
-            ctx.model.Add(weekend_work > 0).OnlyEnforceIf(works_weekend)
-            ctx.model.Add(weekend_work == 0).OnlyEnforceIf(works_weekend.Not())
-            weekend_count.append(works_weekend)
+            repeated = ctx.model.NewBoolVar(
+                f"{agent['name']}_weekend_repeated_{len(repetitions)}"
+            )
+            ctx.model.AddAbsEquality(changed, current_free - previous_free)
+            ctx.model.Add(repeated + changed == 1)
+            repetitions.append(repeated)
 
-        ctx.model.Add(weekends_worked[agent_name] == sum(weekend_count))
-
-    weekend_balancing_terms = []
-    for agent in ctx.agents:
-        agent_name = agent["name"]
-        difference = ctx.model.NewIntVar(
-            -2 * total_weekends, 2 * total_weekends, f"difference_weekends_{agent_name}"
-        )
-        squared_difference = ctx.model.NewIntVar(
-            0, (total_weekends * 2) ** 2, f"squared_difference_weekends_{agent_name}"
-        )
-
-        ctx.model.Add(difference == weekends_worked[agent_name] - target_weekends_per_agent)
-        ctx.model.AddMultiplicationEquality(squared_difference, [difference, difference])
-        weekend_balancing_terms.append(squared_difference)
-
-    ctx.weekend_balancing_objective = cp_model.LinearExpr.Sum(weekend_balancing_terms)
+    ctx.weekend_alternation_objective = cp_model.LinearExpr.Sum(repetitions)
