@@ -955,7 +955,6 @@ def test_diagnose_manual_entry_conflicts_detects_training_two_days_after_night()
 
 def test_diagnose_manual_entry_conflicts_uses_day_to_night_rest_for_training():
     config = deepcopy(load_default_config())
-    config["vacation_metadata"]["Nuit"]["start_time"] = "18:00"
     agent = config["agents"][0]
     agent["training"] = ["12-01-2026"]
 

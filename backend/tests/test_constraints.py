@@ -2210,7 +2210,7 @@ def test_weekly_hours_limit_uses_configured_training_duration():
     assert status == cp_model.INFEASIBLE
 
 
-def test_day_to_night_rest_allows_exactly_24_hours():
+def test_day_to_night_rest_blocks_exactly_24_hours():
     days = ["Lun. 05-01", "Mar. 06-01"]
 
     status = _solve_forced_rest_sequence(
@@ -2219,10 +2219,22 @@ def test_day_to_night_rest_allows_exactly_24_hours():
         _rest_metadata(),
     )
 
+    assert status == cp_model.INFEASIBLE
+
+
+def test_day_to_night_rest_allows_exactly_25_hours():
+    days = ["Lun. 05-01", "Mar. 06-01"]
+
+    status = _solve_forced_rest_sequence(
+        days,
+        {("Lun. 05-01", "Jour"), ("Mar. 06-01", "Nuit")},
+        _rest_metadata(night_start="20:00", night_end="08:00"),
+    )
+
     assert status in [cp_model.OPTIMAL, cp_model.FEASIBLE]
 
 
-def test_day_to_night_rest_blocks_less_than_24_hours():
+def test_day_to_night_rest_blocks_less_than_25_hours():
     days = ["Lun. 05-01", "Mar. 06-01"]
 
     status = _solve_forced_rest_sequence(
@@ -2311,13 +2323,26 @@ def test_night_to_training_uses_day_labels_without_planning_start_date():
     assert status == cp_model.INFEASIBLE
 
 
-def test_training_to_night_allows_exactly_twenty_four_hours_rest():
+def test_training_to_night_blocks_exactly_twenty_four_hours_rest():
     days = ["Lun. 05-01", "Mar. 06-01"]
 
     status = _solve_forced_rest_sequence(
         days,
         {("Mar. 06-01", "Nuit")},
         _rest_metadata(),
+        training=["05-01-2026"],
+    )
+
+    assert status == cp_model.INFEASIBLE
+
+
+def test_training_to_night_allows_exactly_twenty_five_hours_rest():
+    days = ["Lun. 05-01", "Mar. 06-01"]
+
+    status = _solve_forced_rest_sequence(
+        days,
+        {("Mar. 06-01", "Nuit")},
+        _rest_metadata(night_start="20:00", night_end="08:00"),
         training=["05-01-2026"],
     )
 
