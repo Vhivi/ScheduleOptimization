@@ -9,13 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
-- Added a configurable strong soft penalty for civil weekends worked on only one day.
 - Added per-agent `preferences.avoid_weekdays` as a strong soft preference, including overnight assignments that overlap an avoided day.
 - Added a soft, proportional workload penalty above 36 worked hours in any rolling five-day window.
 - Added configurable `training_duration_hours`, shared by solver workload calculations and frontend totals.
 
 ### Changed
 
+- Restored the hard company rule requiring Saturday and Sunday assignments to be worked together, while retaining the time-aware regulatory Sunday-rest rule.
 - Reworked the monthly free-weekend minimum for full-time balanced agents as qualifying Sundays joined to a work-free Saturday or Monday, using real overnight overlaps and fixed training/external work.
 - Limited that monthly regulatory proxy to complete calendar months and excluded leave or unavailability from planned-rest credit.
 - Raised the default strict ISO-week worked-hours cap from 36 to 44 hours.
