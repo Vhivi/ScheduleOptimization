@@ -10,6 +10,7 @@ from solver.constraints.hard import (
     avoid_day_after_night,
     block_external_assignments,
     block_training_days,
+    enforce_full_weekend_composition,
     enforce_min_free_weekends_per_horizon,
 )
 from solver.constraints.mixed import limit_weekly_nights_and_hours
@@ -17,7 +18,6 @@ from solver.constraints.soft import (
     balance_full_weekends,
     balance_paid_hours,
     balance_paid_hours_by_period,
-    penalize_split_weekends,
     penalize_rolling_5_day_workload,
     penalize_weekend_monday_nights,
     reward_coworker_preferences,
@@ -156,8 +156,29 @@ def _monthly_sunday_context(
             ("Agent", labels_by_full_date[date_value]): 120
             for date_value in external
         },
-        split_weekend_objective=0,
     )
+
+
+@pytest.mark.parametrize(
+    ("forced_shifts", "expected_status"),
+    [
+        ([], cp_model.OPTIMAL),
+        ([('Ven. 09-01', 'Nuit')], cp_model.OPTIMAL),
+        ([('Sam. 10-01', 'Jour')], cp_model.INFEASIBLE),
+        ([('Dim. 11-01', 'Nuit')], cp_model.INFEASIBLE),
+        (
+            [('Sam. 10-01', 'Nuit'), ('Dim. 11-01', 'Jour')],
+            cp_model.OPTIMAL,
+        ),
+    ],
+)
+def test_full_weekend_composition_uses_assignment_days(
+    forced_shifts, expected_status
+):
+    ctx = _monthly_sunday_context(forced_shifts, min_free_weekends=0)
+    enforce_full_weekend_composition(ctx)
+
+    assert cp_model.CpSolver().Solve(ctx.model) == expected_status
 
 
 @pytest.mark.parametrize(
@@ -246,36 +267,6 @@ def test_weekend_balance_counts_friday_night():
     solver = cp_model.CpSolver()
     assert solver.Solve(ctx.model) == cp_model.OPTIMAL
     assert solver.Value(ctx.weekend_balancing_objective) == 1
-
-
-@pytest.mark.parametrize(
-    ("forced_shifts", "expected_splits"),
-    [
-        ([('Ven. 09-01', 'Nuit')], 1),
-        ([('Sam. 10-01', 'Nuit')], 0),
-    ],
-)
-def test_split_weekend_penalty_uses_real_night_overlap(
-    forced_shifts, expected_splits
-):
-    ctx = _monthly_sunday_context(forced_shifts, min_free_weekends=0)
-    penalize_split_weekends(ctx)
-
-    solver = cp_model.CpSolver()
-    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
-    assert solver.Value(ctx.split_weekend_objective) == expected_splits
-
-
-@pytest.mark.parametrize("fixed_work", ["training", "external"])
-def test_split_weekend_penalty_counts_fixed_work(fixed_work):
-    ctx = _monthly_sunday_context(
-        min_free_weekends=0, **{fixed_work: ["10-01-2026"]}
-    )
-    penalize_split_weekends(ctx)
-
-    solver = cp_model.CpSolver()
-    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
-    assert solver.Value(ctx.split_weekend_objective) == 1
 
 
 def _weekend_monday_night_context(agent_names, night_assignments=None, penalty=500):
