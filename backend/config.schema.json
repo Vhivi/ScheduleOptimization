@@ -124,6 +124,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "split_weekend_penalty": {
+          "type": "integer",
+          "minimum": 0
+        },
         "coworker_preference_weight": {
           "type": "integer",
           "minimum": 0
