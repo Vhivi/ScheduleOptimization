@@ -1007,7 +1007,6 @@ def _diagnose_manual_sequence_conflicts(manual_shifts_by_agent_day, runtime_conf
         "MANUAL_CDP_WEEKLY_LIMIT_EXCEEDED": [],
         "MANUAL_SHIFT_AFTER_NIGHT": [],
         "MANUAL_NIGHT_BEFORE_UNAVAILABLE_OR_TRAINING": [],
-        "MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT": [],
     }
     counts_by_code = {code: 0 for code in details_by_code}
     catalog = build_vacation_catalog(runtime_config)
@@ -1084,22 +1083,10 @@ def _diagnose_manual_sequence_conflicts(manual_shifts_by_agent_day, runtime_conf
                     f"{agent_name} / {iso_date}: affectation de nuit incompatible avec indisponibilité ou formation le {conflict_iso}"
                 )
 
-        if day_dt.weekday() == 5 and _agent_has_status_on_day(agent, next_iso):
-            counts_by_code["MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT"] += 1
-            details_by_code["MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT"].append(
-                f"{agent_name}: vacation manuelle le samedi {iso_date}, mais dimanche {next_iso} bloqué"
-            )
-        if day_dt.weekday() == 6 and _agent_has_status_on_day(agent, previous_iso):
-            counts_by_code["MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT"] += 1
-            details_by_code["MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT"].append(
-                f"{agent_name}: vacation manuelle le dimanche {iso_date}, mais samedi {previous_iso} bloqué"
-            )
-
     reason_messages = {
         "MANUAL_CDP_WEEKLY_LIMIT_EXCEEDED": "La limite de 2 vacations CDP par semaine est dépassée par des saisies manuelles.",
         "MANUAL_SHIFT_AFTER_NIGHT": "Une vacation manuelle non-nuit est posée le lendemain d'une affectation nécessitant un repos.",
         "MANUAL_NIGHT_BEFORE_UNAVAILABLE_OR_TRAINING": "Une affectation de nuit ne respecte pas le repos autour d'une indisponibilité ou d'une formation.",
-        "MANUAL_FULL_WEEKEND_COMPOSITION_CONFLICT": "Une saisie manuelle empêche de respecter la règle de week-end complet.",
     }
     for code, count in counts_by_code.items():
         if count:
@@ -1269,14 +1256,9 @@ RELAXED_CONSTRAINT_DIAGNOSTICS = [
         "detail": "Le nombre d'agents requis par date/vacation semble incompatible avec les disponibilités restantes.",
     },
     {
-        "constraint": "enforce_full_weekend_composition",
-        "label": "week-end complet",
-        "detail": "La règle samedi/dimanche travaillés ensemble semble bloquer une combinaison possible.",
-    },
-    {
         "constraint": "enforce_min_free_weekends_per_horizon",
-        "label": "minimum de week-ends libres",
-        "detail": "Le minimum de week-ends libres demandé semble trop contraignant sur cette période.",
+        "label": "minimum de dimanches de repos",
+        "detail": "Le minimum de dimanches accolés à un samedi ou un lundi de repos semble trop contraignant sur ce mois.",
     },
     {
         "constraint": "avoid_day_after_night",
