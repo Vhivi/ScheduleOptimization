@@ -6,7 +6,11 @@ from ..catalog import is_night_assignment
 from ..context import SolverContext
 from ..registry import ConstraintRegistry
 from ..utils import interval_hour_contribution_tenths, split_by_month_or_period
-from .hard import _weekend_pairs, _weekend_work_sum
+from .hard import (
+    _calendar_day_work_var,
+    _weekend_pairs,
+    _weekend_work_sum,
+)
 
 def _agents_in_paid_hours_balance(ctx: SolverContext) -> list[dict]:
     """Return agents participating in paid-hours balance constraints."""
@@ -35,6 +39,7 @@ def register(registry: ConstraintRegistry) -> None:
     - balance_paid_hours: Balances paid hours across all agents in the week's schedule.
     - balance_paid_hours_by_period: Balances paid hours across all agents in each period of the week's schedule.
     - balance_full_weekends: Balances full weekends across all agents in the week's schedule.
+    - penalize_split_weekends: Penalizes civil weekends worked on only one day.
     - penalize_weekend_monday_nights: Penalizes Saturday/Sunday/Monday night sequences.
     - reward_coworker_preferences: Scores agents assigned together.
 
@@ -44,9 +49,35 @@ def register(registry: ConstraintRegistry) -> None:
     registry.register_soft(balance_paid_hours)
     registry.register_soft(balance_paid_hours_by_period)
     registry.register_soft(balance_full_weekends)
+    registry.register_soft(penalize_split_weekends)
     registry.register_soft(penalize_rolling_5_day_workload)
     registry.register_soft(penalize_weekend_monday_nights)
     registry.register_soft(reward_coworker_preferences)
+
+
+def penalize_split_weekends(ctx: SolverContext) -> None:
+    """Penalize civil weekends with work on only Saturday or only Sunday."""
+    split_terms = []
+    for saturday, sunday in _weekend_pairs(ctx):
+        saturday_date = ctx.day_dates.get(saturday)
+        sunday_date = ctx.day_dates.get(sunday)
+        if saturday_date is None or sunday_date is None:
+            continue
+        for agent in ctx.agents:
+            agent_name = agent["name"]
+            saturday_work = _calendar_day_work_var(
+                ctx, agent_name, saturday_date, f"split_saturday_{saturday}"
+            )
+            sunday_work = _calendar_day_work_var(
+                ctx, agent_name, sunday_date, f"split_sunday_{sunday}"
+            )
+            split = ctx.model.NewBoolVar(
+                f"{agent_name}_split_weekend_{saturday}_{sunday}"
+            )
+            ctx.model.AddAbsEquality(split, saturday_work - sunday_work)
+            split_terms.append(split)
+
+    ctx.split_weekend_objective = cp_model.LinearExpr.Sum(split_terms)
 
 
 def penalize_rolling_5_day_workload(ctx: SolverContext) -> None:
