@@ -69,8 +69,6 @@ def register(registry: ConstraintRegistry) -> None:
     registry.register_hard(apply_initial_shifts)
     registry.register_hard(limit_one_shift_per_day)
     registry.register_hard(cover_daily_shifts)
-    registry.register_hard(enforce_full_weekend_composition)
-    registry.register_hard(enforce_min_free_weekends_per_horizon)
     registry.register_hard(avoid_day_after_night)
     registry.register_hard(limit_cdp_per_week)
     registry.register_hard(block_unavailable_days)
@@ -80,6 +78,7 @@ def register(registry: ConstraintRegistry) -> None:
     registry.register_hard(block_exclusion_days)
     registry.register_hard(apply_agent_restrictions)
     registry.register_hard(block_external_assignments)
+    registry.register_hard(enforce_min_free_weekends_per_horizon)
 
 
 def apply_initial_shifts(ctx: SolverContext) -> None:
@@ -166,32 +165,6 @@ def cover_daily_shifts(ctx: SolverContext) -> None:
                     == required_agents
                 )
 
-def enforce_full_weekend_composition(ctx: SolverContext) -> None:
-    """
-    Ensures weekend assignments are made as full weekends (Saturday + Sunday) per agent.
-
-    For each Saturday/Sunday pair in the planning horizon and for each agent, this
-    constraint enforces that the agent either works both days or none of them.
-    
-    :param ctx: The solver context containing the problem data and the model.
-    :type ctx: SolverContext
-    """
-    for day_idx, day in enumerate(ctx.week_schedule[:-1]):
-        next_day = ctx.week_schedule[day_idx + 1]
-        if not (day.startswith("Sam") and next_day.startswith("Dim")):
-            continue
-
-        for agent in ctx.agents:
-            agent_name = agent["name"]
-            saturday_work = sum(
-                ctx.planning[(agent_name, day, vacation)] for vacation in ctx.assignable_vacations
-            )
-            sunday_work = sum(
-                ctx.planning[(agent_name, next_day, vacation)] for vacation in ctx.assignable_vacations
-            )
-            ctx.model.Add(saturday_work == sunday_work)
-
-
 def _weekend_pairs(ctx: SolverContext) -> list[tuple[str, str]]:
     return [
         (day, ctx.week_schedule[index + 1])
@@ -228,47 +201,144 @@ def _weekend_work_sum(
     return sum(terms)
 
 
+def _is_full_calendar_month(ctx: SolverContext) -> bool:
+    dates = [ctx.day_dates.get(day) for day in ctx.week_schedule]
+    if not dates or any(day_date is None for day_date in dates):
+        return False
+    first, last = dates[0], dates[-1]
+    return (
+        first.day == 1
+        and (first.year, first.month) == (last.year, last.month)
+        and (last + timedelta(days=1)).day == 1
+        and len(dates) == (last.date() - first.date()).days + 1
+    )
+
+
+def _agent_is_absent_on(agent: dict, day_date: datetime) -> bool:
+    full_date = day_date.strftime("%d-%m-%Y")
+    if full_date in (agent.get("unavailable") or []):
+        return True
+
+    for vacation in agent.get("vacations") or []:
+        if not isinstance(vacation, dict):
+            continue
+        try:
+            start = datetime.strptime(vacation["start"], "%d-%m-%Y")
+            end = datetime.strptime(vacation["end"], "%d-%m-%Y")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start.date() <= day_date.date() <= end.date():
+            return True
+    return False
+
+
+def _calendar_day_work_sum(ctx: SolverContext, agent_name: str, day_date: datetime):
+    """Return local and fixed work overlapping one civil day."""
+    interval_start = day_date.replace(hour=0, minute=0, second=0, microsecond=0)
+    interval_end = interval_start + timedelta(days=1)
+    ordered_days = list(dict.fromkeys(ctx.previous_week_schedule + ctx.week_schedule))
+    locked_previous = {tuple(shift) for shift in ctx.initial_shifts.get(agent_name, [])}
+    terms = []
+    fixed_work = 0
+
+    for day in ordered_days:
+        scheduled_date = ctx.day_dates.get(day)
+        if scheduled_date is None:
+            continue
+        if interval_start.date() <= scheduled_date.date() < interval_end.date():
+            fixed_work += int(
+                ctx.training_hours_by_day.get((agent_name, day), 0) > 0
+                or ctx.external_assignment_hours_by_day.get((agent_name, day), 0) > 0
+            )
+        for assignment in ctx.assignable_vacations:
+            if day not in ctx.week_schedule and (day, assignment) not in locked_previous:
+                continue
+            interval = _assignment_interval(ctx, ctx.day_dates, day, assignment)
+            if interval and interval[0] < interval_end and interval[1] > interval_start:
+                terms.append(ctx.planning[(agent_name, day, assignment)])
+
+    return sum(terms) + fixed_work
+
+
+def _calendar_day_work_var(
+    ctx: SolverContext, agent_name: str, day_date: datetime, suffix: str
+):
+    works = ctx.model.NewBoolVar(f"{agent_name}_works_{suffix}")
+    work_sum = _calendar_day_work_sum(ctx, agent_name, day_date)
+    ctx.model.Add(work_sum > 0).OnlyEnforceIf(works)
+    ctx.model.Add(work_sum == 0).OnlyEnforceIf(works.Not())
+    return works
+
+
+def _regulatory_rest_var(
+    ctx: SolverContext, agent: dict, day_date: datetime, suffix: str
+):
+    if day_date.date() not in {
+        date_value.date() for date_value in ctx.day_dates.values()
+    }:
+        return None
+
+    rests = ctx.model.NewBoolVar(f"{agent['name']}_rests_{suffix}")
+    if _agent_is_absent_on(agent, day_date):
+        ctx.model.Add(rests == 0)
+        return rests
+
+    works = _calendar_day_work_var(ctx, agent["name"], day_date, suffix)
+    ctx.model.Add(rests + works == 1)
+    return rests
+
+
+def _qualifying_sunday_var(ctx: SolverContext, agent: dict, sunday: datetime):
+    suffix = sunday.strftime("%Y_%m_%d")
+    sunday_rest = _regulatory_rest_var(ctx, agent, sunday, f"sunday_{suffix}")
+    adjacent_rests = [
+        rest
+        for rest in (
+            _regulatory_rest_var(
+                ctx, agent, sunday - timedelta(days=1), f"saturday_{suffix}"
+            ),
+            _regulatory_rest_var(
+                ctx, agent, sunday + timedelta(days=1), f"monday_{suffix}"
+            ),
+        )
+        if rest is not None
+    ]
+    qualifies = ctx.model.NewBoolVar(f"{agent['name']}_qualifying_sunday_{suffix}")
+    if sunday_rest is None or not adjacent_rests:
+        ctx.model.Add(qualifies == 0)
+        return qualifies
+
+    ctx.model.Add(qualifies <= sunday_rest)
+    ctx.model.Add(qualifies <= sum(adjacent_rests))
+    for adjacent_rest in adjacent_rests:
+        ctx.model.Add(qualifies >= sunday_rest + adjacent_rest - 1)
+    return qualifies
+
+
 def enforce_min_free_weekends_per_horizon(ctx: SolverContext) -> None:
-    """
-    Enforces a minimum number of fully free weekends per agent on the planning horizon.
-
-    A weekend is considered free for an agent if the agent works neither Saturday nor Sunday
-    on the corresponding Saturday/Sunday pair.
-
-    :param ctx: The solver context containing the problem data and the model.
-    :type ctx: SolverContext
-    """
+    """Require qualifying Sundays on complete calendar-month horizons."""
     min_free_weekends = max(0, int(ctx.min_free_weekends_per_horizon))
-    if min_free_weekends == 0:
+    if min_free_weekends == 0 or not _is_full_calendar_month(ctx):
         return
 
-    weekend_pairs = _weekend_pairs(ctx)
-
-    total_weekends = len(weekend_pairs)
-    if total_weekends == 0:
-        return
-
-    max_worked_weekends = total_weekends - min_free_weekends
-    if max_worked_weekends < 0:
+    sundays = [
+        ctx.day_dates[day]
+        for day in ctx.week_schedule
+        if ctx.day_dates[day].weekday() == 6
+    ]
+    if len(sundays) < min_free_weekends:
         raise ValueError(
             "solver.min_free_weekends_per_horizon is infeasible for this planning horizon: "
-            f"requested={min_free_weekends}, available_weekends={total_weekends}"
+            f"requested={min_free_weekends}, available_sundays={len(sundays)}"
         )
 
     for agent in ctx.agents:
-        agent_name = agent["name"]
-        worked_weekend_vars = []
-
-        for saturday, sunday in weekend_pairs:
-            works_weekend = ctx.model.NewBoolVar(
-                f"{agent_name}_works_weekend_hard_{saturday}_{sunday}"
-            )
-            weekend_work = _weekend_work_sum(ctx, agent_name, saturday, sunday)
-            ctx.model.Add(weekend_work > 0).OnlyEnforceIf(works_weekend)
-            ctx.model.Add(weekend_work == 0).OnlyEnforceIf(works_weekend.Not())
-            worked_weekend_vars.append(works_weekend)
-
-        ctx.model.Add(sum(worked_weekend_vars) <= max_worked_weekends)
+        if not agent.get("include_in_balance", True):
+            continue
+        qualifying_sundays = [
+            _qualifying_sunday_var(ctx, agent, sunday) for sunday in sundays
+        ]
+        ctx.model.Add(sum(qualifying_sundays) >= min_free_weekends)
 
 def _assignment_interval(ctx: SolverContext, day_dates: dict, day: str, assignment: str):
     """Returns the start and end datetime of an assignment on a given day."""
