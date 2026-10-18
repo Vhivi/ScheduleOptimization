@@ -46,7 +46,6 @@ def _load_solver_settings(ctx: SolverContext) -> None:
     - period_balance_weight: the weight of the period balance objective.
     - min_free_weekends_per_horizon: qualifying Sundays required on a complete month.
     - weekend_monday_night_penalty: objective penalty for three consecutive weekend/Monday nights.
-    - split_weekend_penalty: objective penalty for work on only one civil-weekend day.
     - coworker_preference_weight: objective weight for coworker preferences.
 
     :param ctx: The solver context containing the problem data and the model.
@@ -71,7 +70,6 @@ def _load_solver_settings(ctx: SolverContext) -> None:
     ctx.weekend_monday_night_penalty = int(
         solver_config.get("weekend_monday_night_penalty", 500)
     )
-    ctx.split_weekend_penalty = int(solver_config.get("split_weekend_penalty", 1000))
     ctx.coworker_preference_weight = int(
         solver_config.get("coworker_preference_weight", 50)
     )

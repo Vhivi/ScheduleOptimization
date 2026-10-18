@@ -126,7 +126,6 @@ def apply_objective(ctx: SolverContext) -> None:
         - cp_model.LinearExpr.Sum(change_existing_assignments)
         - ctx.weekend_balancing_objective
         - ctx.weekend_monday_night_penalty * ctx.weekend_monday_night_objective
-        - ctx.split_weekend_penalty * ctx.split_weekend_objective
         - weight_rolling_5_day_excess * ctx.rolling_5_day_excess_hours_objective
         + ctx.coworker_preference_weight * ctx.coworker_preference_objective
     )
