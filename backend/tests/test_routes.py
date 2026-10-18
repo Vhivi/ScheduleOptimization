@@ -1013,6 +1013,12 @@ def test_relaxed_constraints_do_not_include_soft_weekend_monday_nights():
     assert "block_monday_night_after_weekend_nights" not in constraints
 
 
+def test_relaxed_constraints_do_not_include_soft_full_weekends():
+    constraints = [diagnostic["constraint"] for diagnostic in RELAXED_CONSTRAINT_DIAGNOSTICS]
+
+    assert "enforce_full_weekend_composition" not in constraints
+
+
 def test_probe_relaxed_hard_constraints_uses_generic_rest_wording():
     config = deepcopy(load_default_config())
 

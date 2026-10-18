@@ -134,6 +134,15 @@ def test_weekend_monday_nights_are_registered_as_soft_only():
     assert "penalize_weekend_monday_nights" in soft_names
 
 
+def test_full_weekend_composition_is_soft_only():
+    registry = _build_registry()
+    hard_names = {constraint.__name__ for constraint in registry.hard}
+    soft_names = {constraint.__name__ for constraint in registry.soft}
+
+    assert "enforce_full_weekend_composition" not in hard_names
+    assert "penalize_split_weekends" in soft_names
+
+
 def test_night_shift_blocks_next_day_jour_or_cdp():
     """
     Tests that night shifts block the next day from being assigned to
