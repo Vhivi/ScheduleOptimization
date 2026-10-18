@@ -56,6 +56,7 @@ def register(registry: ConstraintRegistry) -> None:
     - Apply initial shifts
     - Limit one shift per day
     - Cover daily shifts
+    - Enforce full Saturday/Sunday composition
     - Avoid day after night
     - Limit CDP per week (historical hard business exception)
     - Block unavailable days
@@ -65,10 +66,12 @@ def register(registry: ConstraintRegistry) -> None:
     - Block exclusion days
     - Apply permanent agent restrictions
     - Block external-site assignments
+    - Enforce the monthly minimum of qualifying Sundays
     """
     registry.register_hard(apply_initial_shifts)
     registry.register_hard(limit_one_shift_per_day)
     registry.register_hard(cover_daily_shifts)
+    registry.register_hard(enforce_full_weekend_composition)
     registry.register_hard(avoid_day_after_night)
     registry.register_hard(limit_cdp_per_week)
     registry.register_hard(block_unavailable_days)
@@ -164,6 +167,23 @@ def cover_daily_shifts(ctx: SolverContext) -> None:
                     )
                     == required_agents
                 )
+
+
+def enforce_full_weekend_composition(ctx: SolverContext) -> None:
+    """Require each agent to work both Saturday and Sunday, or neither."""
+    for saturday, sunday in _weekend_pairs(ctx):
+        for agent in ctx.agents:
+            agent_name = agent["name"]
+            saturday_work = sum(
+                ctx.planning[(agent_name, saturday, assignment)]
+                for assignment in ctx.assignable_vacations
+            )
+            sunday_work = sum(
+                ctx.planning[(agent_name, sunday, assignment)]
+                for assignment in ctx.assignable_vacations
+            )
+            ctx.model.Add(saturday_work == sunday_work)
+
 
 def _weekend_pairs(ctx: SolverContext) -> list[tuple[str, str]]:
     return [
