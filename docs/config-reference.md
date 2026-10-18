@@ -47,7 +47,7 @@ Agent object fields:
   agent, for example for a medical or regulatory reason. This field never
   represents work performed on another site.
 - `unavailable` (array of full dates, required): dates where the agent cannot work.
-- `training` (array of full dates, required): dates blocked for training. Each date counts as the paid/worked hours configured by `training_duration_hours` and follows the same 24h-before-night / 48h-after-night rest rules as a day shift. Training and leave cannot overlap; move the leave period when a training date conflicts with it.
+- `training` (array of full dates, required): dates blocked for training. Each date counts as the paid/worked hours configured by `training_duration_hours` and follows the same 25h-before-night / 48h-after-night rest rules as a day shift. Training and leave cannot overlap; move the leave period when a training date conflicts with it.
 - `exclusion` (array of full dates, required): additional blocked dates.
 - `vacations` (array of periods, required):
   - each item: `{ "start": "dd-mm-YYYY", "end": "dd-mm-YYYY" }`
@@ -218,7 +218,7 @@ Notes:
 
 - `is_night` marks an assignment as a night assignment for night-specific safety rules.
 - `requires_next_day_rest` blocks non-night work on the following day.
-- Day/non-night to night assignments require 24h rest; night to day/non-night
+- Day/non-night to night assignments require 25h rest; night to day/non-night
   assignments require 48h rest, both computed from `start_time`/`end_time`.
 - If `Jour` or `Nuit` times are omitted, rest rules use `Jour` 07:00-19:00
   and `Nuit` 19:00-07:00 as defaults.
