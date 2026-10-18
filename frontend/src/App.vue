@@ -1312,7 +1312,7 @@ export default {
       this.isLoading = true;
       try {
         const endpoint = this.isExistingOptimizationMode ? '/optimize-existing-planning' : '/generate-planning';
-        const response = await apiPost(endpoint, payload);
+        const response = await apiPost(endpoint, payload, { timeout: 0 });
         this.planningResult = response.data.planning;
         this.vacationDurations = response.data.vacation_durations;
         this.assignmentLabels = response.data.assignment_labels || {};
