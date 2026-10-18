@@ -15,6 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- Increased the day-to-night minimum rest from 24 to 25 hours; the night-to-day minimum remains 48 hours.
 - Restored the hard company rule requiring Saturday and Sunday assignments to be worked together, while retaining the time-aware regulatory Sunday-rest rule.
 - Reworked the monthly free-weekend minimum for full-time balanced agents as qualifying Sundays joined to a work-free Saturday or Monday, using real overnight overlaps and fixed training/external work.
 - Limited that monthly regulatory proxy to complete calendar months and excluded leave or unavailability from planned-rest credit.
