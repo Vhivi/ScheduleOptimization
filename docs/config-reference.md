@@ -274,6 +274,15 @@ Supported keys:
     they overlap; training and external assignments count as work.
   - Leave and unavailability do not count as planned regulatory rest. The check
     is skipped for incomplete months and does not calculate the three-month average.
+- `weekend_alternation_penalty` (integer, default `1000`)
+  - Strong soft penalty when two consecutive weekends for an agent with
+    `include_in_balance: true` are both worked or both free.
+  - The last usable weekend from the supplied continuity schedule is compared
+    with the first weekend generated. Set to `0` to disable this preference.
+  - A weekend is free when Sunday is free of work and either Saturday or Monday
+    is also free. Overnight shifts count on every civil day they overlap;
+    training and external assignments count as work, while leave and
+    unavailability count as free for this preference.
 - `weekend_monday_night_penalty` (integer, default `500`)
   - Objective penalty applied once per agent for each consecutive Saturday, Sunday, and Monday all worked on night assignments.
   - Higher values make this sequence less desirable without making it infeasible; set to `0` to disable the preference.
