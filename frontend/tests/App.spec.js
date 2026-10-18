@@ -363,7 +363,7 @@ describe('App.vue', () => {
         },
       ],
       existing_assignments_strict: false,
-    });
+    }, { timeout: 0 });
   });
 
   it('sends half-vacation continuity assignments to the common generation endpoint', async () => {
@@ -416,6 +416,6 @@ describe('App.vue', () => {
       initial_shifts: {
         Agent1: [['Lun. 29-12', 'Jour matin']],
       },
-    });
+    }, { timeout: 0 });
   });
 });
