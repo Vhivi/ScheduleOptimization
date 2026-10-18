@@ -120,6 +120,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "weekend_alternation_penalty": {
+          "type": "integer",
+          "minimum": 0
+        },
         "weekend_monday_night_penalty": {
           "type": "integer",
           "minimum": 0
