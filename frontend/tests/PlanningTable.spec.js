@@ -197,6 +197,33 @@ describe('PlanningTable.vue', () => {
     expect(wrapper.text()).toContain('6.5 h');
   });
 
+  it('counts paid leave from Monday through Saturday in total hours', () => {
+    const weekSchedule = [
+      'Lun. 05-01',
+      'Mar. 06-01',
+      'Mer. 07-01',
+      'Jeu. 08-01',
+      'Ven. 09-01',
+      'Sam. 10-01',
+      'Dim. 11-01'
+    ];
+    const wrapper = shallowMount(PlanningTable, {
+      props: {
+        planning: { Agent1: [] },
+        weekSchedule,
+        vacationDurations: { Conge: 7 },
+        vacationColors: {},
+        holidays: [],
+        unavailable: { Agent1: [] },
+        dayOff: { Agent1: [['05-01-2026', '11-01-2026']] },
+        training: { Agent1: [] },
+        planningStartDate: '2026-01-05',
+      },
+    });
+
+    expect(wrapper.vm.calculateTotalHours('Agent1', weekSchedule)).toBe(42);
+  });
+
   it('displays external assignments separately from local shifts', () => {
     const wrapper = shallowMount(PlanningTable, {
       props: {
