@@ -1296,11 +1296,16 @@ export default {
         Object.entries(this.manualSelectedShifts).forEach(([agent, days]) => {
           Object.entries(days || {}).forEach(([dayLabel, value]) => {
             if (!value) return;
-            const [dayPart, monthPart] = dayLabel.split(' ')[1].split('-');
+            const dayIndex = this.manualWeekSchedule.indexOf(dayLabel);
+            const [startYear, startMonth, startDay] = this.startDate.split('-').map(Number);
+            const entryDate = new Date(startYear, startMonth - 1, startDay + dayIndex);
+            const entryYear = entryDate.getFullYear();
+            const entryMonth = String(entryDate.getMonth() + 1).padStart(2, '0');
+            const entryDay = String(entryDate.getDate()).padStart(2, '0');
             const isStatus = value.startsWith('status:');
             payload.manual_entries.push({
               agent,
-              date: `${this.startDate.slice(0, 4)}-${monthPart}-${dayPart}`,
+              date: `${entryYear}-${entryMonth}-${entryDay}`,
               slot: 'day',
               type: isStatus ? 'status' : 'shift',
               value: isStatus ? value.replace('status:', '') : value

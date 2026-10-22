@@ -295,7 +295,7 @@ describe('App.vue', () => {
     expect(text).toContain('Agent1: statut bloquant');
   });
 
-  it('sends the strict existing assignment option when optimizing existing planning', async () => {
+  it('sends the strict option and preserves manual entry dates across a new year', async () => {
     apiPost.mockResolvedValueOnce({
       data: {
         planning: {},
@@ -303,7 +303,7 @@ describe('App.vue', () => {
         assignment_labels: {},
         vacation_colors: {},
         assignable_vacations: ['Jour', 'Jour matin'],
-        week_schedule: ['Lun. 05-01'],
+        week_schedule: ['Jeu. 31-12', 'Ven. 01-01'],
         holidays: [],
         unavailable: {},
         dayOff: {},
@@ -333,17 +333,18 @@ describe('App.vue', () => {
     await wrapper.setData({
       activeMode: 'planning',
       generationMode: 'existing',
-      startDate: '2026-01-05',
-      endDate: '2026-01-05',
+      startDate: '2026-12-31',
+      endDate: '2027-01-01',
       existingAssignmentsStrict: false,
       agents: [{ name: 'Agent1' }],
-      manualWeekSchedule: ['Lun. 05-01'],
+      manualWeekSchedule: ['Jeu. 31-12', 'Ven. 01-01'],
     });
     await wrapper.vm.$nextTick();
     await wrapper.setData({
       manualSelectedShifts: {
         Agent1: {
-          'Lun. 05-01': 'Jour matin',
+          'Jeu. 31-12': '',
+          'Ven. 01-01': 'Jour matin',
         },
       },
     });
@@ -351,12 +352,12 @@ describe('App.vue', () => {
     await wrapper.vm.generatePlanning();
 
     expect(apiPost).toHaveBeenCalledWith('/optimize-existing-planning', {
-      start_date: '2026-01-05',
-      end_date: '2026-01-05',
+      start_date: '2026-12-31',
+      end_date: '2027-01-01',
       manual_entries: [
         {
           agent: 'Agent1',
-          date: '2026-01-05',
+          date: '2027-01-01',
           slot: 'day',
           type: 'shift',
           value: 'Jour matin',
