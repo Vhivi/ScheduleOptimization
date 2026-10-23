@@ -6,7 +6,7 @@ from ..catalog import is_night_assignment
 from ..context import SolverContext
 from ..registry import ConstraintRegistry
 from ..utils import interval_hour_contribution_tenths, split_by_month_or_period
-from .hard import _calendar_day_work_var
+from .hard import _calendar_day_work_var, _is_full_calendar_month
 
 def _agents_in_paid_hours_balance(ctx: SolverContext) -> list[dict]:
     """Return agents participating in paid-hours balance constraints."""
@@ -27,6 +27,22 @@ def _external_assignment_hours(ctx: SolverContext, agent_name: str, day: str) ->
     )
 
 
+def _paid_hours_total(ctx: SolverContext, agent_name: str, days):
+    return cp_model.LinearExpr.Sum(
+        [
+            sum(
+                ctx.planning[(agent_name, day, vacation)]
+                * ctx.shift_durations[vacation]
+                for vacation in ctx.assignable_vacations
+            )
+            + _leave_paid_hours(ctx, agent_name, day)
+            + _training_hours(ctx, agent_name, day)
+            + _external_assignment_hours(ctx, agent_name, day)
+            for day in days
+        ]
+    )
+
+
 def register(registry: ConstraintRegistry) -> None:
     """
     Registers the soft constraints for the solver.
@@ -34,6 +50,7 @@ def register(registry: ConstraintRegistry) -> None:
     The registered constraints are:
     - balance_paid_hours: Balances paid hours across all agents in the week's schedule.
     - balance_paid_hours_by_period: Balances paid hours across all agents in each period of the week's schedule.
+    - penalize_monthly_paid_hours_shortfall: Penalizes paid hours below the monthly target.
     - penalize_non_alternating_weekends: Favors alternating worked and free weekends.
     - penalize_weekend_monday_nights: Penalizes Saturday/Sunday/Monday night sequences.
     - reward_coworker_preferences: Scores agents assigned together.
@@ -43,6 +60,7 @@ def register(registry: ConstraintRegistry) -> None:
     """
     registry.register_soft(balance_paid_hours)
     registry.register_soft(balance_paid_hours_by_period)
+    registry.register_soft(penalize_monthly_paid_hours_shortfall)
     registry.register_soft(penalize_non_alternating_weekends)
     registry.register_soft(penalize_rolling_5_day_workload)
     registry.register_soft(penalize_weekend_monday_nights)
@@ -221,17 +239,8 @@ def balance_paid_hours(ctx: SolverContext) -> None:
     paid_hours = {}
     for agent in balanced_agents:
         agent_name = agent["name"]
-        paid_hours[agent_name] = cp_model.LinearExpr.Sum(
-            list(
-                sum(
-                    ctx.planning[(agent_name, day, vacation)] * ctx.shift_durations[vacation]
-                    for vacation in ctx.assignable_vacations
-                )
-                + _leave_paid_hours(ctx, agent_name, day)
-                + _training_hours(ctx, agent_name, day)
-                + _external_assignment_hours(ctx, agent_name, day)
-                for day in ctx.week_schedule
-            )
+        paid_hours[agent_name] = _paid_hours_total(
+            ctx, agent_name, ctx.week_schedule
         )
 
     min_hours = ctx.model.NewIntVar(0, 10000, "min_hours")
@@ -242,6 +251,36 @@ def balance_paid_hours(ctx: SolverContext) -> None:
         ctx.model.Add(paid_hours[agent_name] <= max_hours)
 
     ctx.model.Add(max_hours - min_hours <= ctx.global_max_gap)
+
+
+def penalize_monthly_paid_hours_shortfall(ctx: SolverContext) -> None:
+    """Penalize the squared paid-hours deficit on complete calendar months."""
+    target = ctx.min_monthly_paid_hours
+    if (
+        ctx.monthly_paid_hours_shortfall_weight == 0
+        or target == 0
+        or not _is_full_calendar_month(ctx)
+    ):
+        ctx.monthly_paid_hours_shortfall_objective = 0
+        return
+
+    squared_deficits = []
+    for agent in _agents_in_paid_hours_balance(ctx):
+        agent_name = agent["name"]
+        paid_hours = _paid_hours_total(ctx, agent_name, ctx.week_schedule)
+        deficit = ctx.model.NewIntVar(
+            0, target, f"monthly_paid_hours_deficit_{agent_name}"
+        )
+        squared_deficit = ctx.model.NewIntVar(
+            0, target**2, f"monthly_paid_hours_squared_deficit_{agent_name}"
+        )
+        ctx.model.AddMaxEquality(deficit, [target - paid_hours, 0])
+        ctx.model.AddMultiplicationEquality(squared_deficit, [deficit, deficit])
+        squared_deficits.append(squared_deficit)
+
+    ctx.monthly_paid_hours_shortfall_objective = cp_model.LinearExpr.Sum(
+        squared_deficits
+    )
 
 
 def balance_paid_hours_by_period(ctx: SolverContext) -> None:
@@ -267,17 +306,8 @@ def balance_paid_hours_by_period(ctx: SolverContext) -> None:
         period_total_hours = {}
         for agent in balanced_agents:
             agent_name = agent["name"]
-            period_total_hours[agent_name] = cp_model.LinearExpr.Sum(
-                list(
-                    sum(
-                        ctx.planning[(agent_name, day, vacation)] * ctx.shift_durations[vacation]
-                        for vacation in ctx.assignable_vacations
-                    )
-                    + _leave_paid_hours(ctx, agent_name, day)
-                    + _training_hours(ctx, agent_name, day)
-                    + _external_assignment_hours(ctx, agent_name, day)
-                    for day in period
-                )
+            period_total_hours[agent_name] = _paid_hours_total(
+                ctx, agent_name, period
             )
 
         min_period_hours = ctx.model.NewIntVar(0, 100000, f"min_hours_period_{period_idx}")
