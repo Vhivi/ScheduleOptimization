@@ -123,6 +123,8 @@
     "optimize_period_balance": false,
     "period_balance_weight": 2,
     "min_free_weekends_per_horizon": 2,
+    "min_monthly_paid_hours": 152,
+    "monthly_paid_hours_shortfall_weight": 1,
     "weekend_alternation_penalty": 1000,
     "weekend_monday_night_penalty": 500,
     "coworker_preference_weight": 50

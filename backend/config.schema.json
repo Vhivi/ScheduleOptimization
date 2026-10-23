@@ -120,6 +120,14 @@
           "type": "integer",
           "minimum": 0
         },
+        "min_monthly_paid_hours": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "monthly_paid_hours_shortfall_weight": {
+          "type": "integer",
+          "minimum": 0
+        },
         "weekend_alternation_penalty": {
           "type": "integer",
           "minimum": 0
