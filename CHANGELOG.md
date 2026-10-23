@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Added a strong quadratic preference limiting full-time agents' paid-hours deficit below 152 hours on complete calendar months.
 - Added a strong configurable preference alternating worked and free weekends, including continuity from the supplied previous schedule.
 - Added per-agent `preferences.avoid_weekdays` as a strong soft preference, including overnight assignments that overlap an avoided day.
 - Added a soft, proportional workload penalty above 36 worked hours in any rolling five-day window.
@@ -24,6 +25,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Fixed
 
+- Preserved the correct year for manual entries when optimizing an existing planning across New Year's Day.
+- Included paid leave in the planning table's total hours so it matches the solver's paid-hours calculation.
 - Let planning-generation requests wait for the solver instead of failing at the generic 120-second frontend timeout.
 - Preserved coworker preferences when loading and saving configuration in the frontend.
 - Distinguished permanent agent restrictions from dated external-site assignments, which no longer cover local shifts and now count toward workload calculations.
