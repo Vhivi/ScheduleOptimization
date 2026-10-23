@@ -274,6 +274,15 @@ Supported keys:
     they overlap; training and external assignments count as work.
   - Leave and unavailability do not count as planned regulatory rest. The check
     is skipped for incomplete months and does not calculate the three-month average.
+- `min_monthly_paid_hours` (integer, default `152`)
+  - Target applied only to complete calendar months and agents with
+    `include_in_balance: true`.
+  - Paid hours include generated assignments, paid leave, training, and external
+    assignments. Hours above the target are not rewarded or penalized.
+- `monthly_paid_hours_shortfall_weight` (integer, default `1`)
+  - Multiplies the squared deficit expressed in tenths of hours. With the default
+    weight, a deficit of 1 hour costs 100 objective points and 12 hours costs 14400.
+  - Set to `0` to disable the monthly target without changing its configured value.
 - `weekend_alternation_penalty` (integer, default `1000`)
   - Strong soft penalty when two consecutive weekends for an agent with
     `include_in_balance: true` are both worked or both free.
