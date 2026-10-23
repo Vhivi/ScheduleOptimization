@@ -184,6 +184,37 @@ def test_schema_rejects_negative_weekend_alternation_penalty():
     )
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("min_monthly_paid_hours", 0),
+        ("min_monthly_paid_hours", 152),
+        ("monthly_paid_hours_shortfall_weight", 0),
+        ("monthly_paid_hours_shortfall_weight", 1),
+    ],
+)
+def test_schema_accepts_monthly_paid_hours_settings(key, value):
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["solver"][key] = value
+
+    assert list(Draft202012Validator(schema).iter_errors(example)) == []
+
+
+@pytest.mark.parametrize(
+    "key", ["min_monthly_paid_hours", "monthly_paid_hours_shortfall_weight"]
+)
+def test_schema_rejects_negative_monthly_paid_hours_settings(key):
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["solver"][key] = -1
+
+    errors = list(Draft202012Validator(schema).iter_errors(example))
+
+    assert errors != []
+    assert any(key in "/".join(str(part) for part in error.path) for error in errors)
+
+
 @pytest.mark.parametrize("score", [-2, 0, 2])
 def test_schema_accepts_coworker_preference_score(score):
     schema = _load_json(SCHEMA_PATH)

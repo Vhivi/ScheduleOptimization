@@ -142,6 +142,7 @@ def test_full_weekend_composition_is_hard_and_alternation_is_soft():
     assert "enforce_full_weekend_composition" in hard_names
     assert "penalize_split_weekends" not in soft_names
     assert "penalize_non_alternating_weekends" in soft_names
+    assert "penalize_monthly_paid_hours_shortfall" in soft_names
 
 
 def test_night_shift_blocks_next_day_jour_or_cdp():

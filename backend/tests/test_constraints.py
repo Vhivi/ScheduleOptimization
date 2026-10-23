@@ -17,6 +17,7 @@ from solver.constraints.mixed import limit_weekly_nights_and_hours
 from solver.constraints.soft import (
     balance_paid_hours,
     balance_paid_hours_by_period,
+    penalize_monthly_paid_hours_shortfall,
     penalize_non_alternating_weekends,
     penalize_rolling_5_day_workload,
     penalize_weekend_monday_nights,
@@ -1257,6 +1258,77 @@ def test_period_paid_hours_balance_ignores_opted_out_agent():
     )
 
     assert status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+
+
+def _monthly_paid_hours_shortfall(
+    assignment_count,
+    *,
+    include_in_balance=True,
+    training=(),
+    external=(),
+    paid_leave=(),
+    partial_month=False,
+):
+    month_start = datetime(2026, 1, 1)
+    abbreviations = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+    days = [
+        f"{abbreviations[(month_start + timedelta(days=index)).weekday()]}. "
+        f"{(month_start + timedelta(days=index)).strftime('%d-%m')}"
+        for index in range(31)
+    ]
+    ctx = _monthly_sunday_context(
+        [(day, "Jour") for day in days[:assignment_count]],
+        min_free_weekends=0,
+        include_in_balance=include_in_balance,
+        training=training,
+        external=external,
+    )
+    ctx.shift_durations = {"Jour": 120, "Nuit": 120}
+    ctx.leave_paid_hours_by_day = {
+        ("Agent", day): 70
+        for day, day_date in ctx.day_dates.items()
+        if day_date.strftime("%d-%m-%Y") in paid_leave
+    }
+    ctx.min_monthly_paid_hours = 1520
+    ctx.monthly_paid_hours_shortfall_weight = 1
+    ctx.monthly_paid_hours_shortfall_objective = 0
+    if partial_month:
+        ctx.week_schedule = ctx.week_schedule[:15]
+
+    penalize_monthly_paid_hours_shortfall(ctx)
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    return solver.Value(ctx.monthly_paid_hours_shortfall_objective)
+
+
+@pytest.mark.parametrize(
+    ("assignment_count", "expected_penalty"),
+    [(12, 6400), (13, 0)],
+)
+def test_monthly_paid_hours_shortfall_is_quadratic(
+    assignment_count, expected_penalty
+):
+    assert _monthly_paid_hours_shortfall(assignment_count) == expected_penalty
+
+
+def test_monthly_paid_hours_shortfall_counts_all_paid_sources():
+    assert (
+        _monthly_paid_hours_shortfall(
+            10,
+            training=["20-01-2026"],
+            external=["21-01-2026"],
+            paid_leave=["22-01-2026"],
+        )
+        == 3600
+    )
+
+
+def test_monthly_paid_hours_shortfall_skips_partial_month():
+    assert _monthly_paid_hours_shortfall(12, partial_month=True) == 0
+
+
+def test_monthly_paid_hours_shortfall_excludes_occasional_agent():
+    assert _monthly_paid_hours_shortfall(0, include_in_balance=False) == 0
 
 
 def test_paid_hours_balance_is_skipped_with_fewer_than_two_included_agents():
