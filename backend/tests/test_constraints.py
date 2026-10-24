@@ -1268,6 +1268,7 @@ def _monthly_paid_hours_shortfall(
     external=(),
     paid_leave=(),
     partial_month=False,
+    weight=1,
 ):
     month_start = datetime(2026, 1, 1)
     abbreviations = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
@@ -1290,7 +1291,7 @@ def _monthly_paid_hours_shortfall(
         if day_date.strftime("%d-%m-%Y") in paid_leave
     }
     ctx.min_monthly_paid_hours = 1520
-    ctx.monthly_paid_hours_shortfall_weight = 1
+    ctx.monthly_paid_hours_shortfall_weight = weight
     ctx.monthly_paid_hours_shortfall_objective = 0
     if partial_month:
         ctx.week_schedule = ctx.week_schedule[:15]
@@ -1303,9 +1304,9 @@ def _monthly_paid_hours_shortfall(
 
 @pytest.mark.parametrize(
     ("assignment_count", "expected_penalty"),
-    [(12, 6400), (13, 0)],
+    [(0, 1520), (10, 320), (11, 200), (12, 80), (13, 0)],
 )
-def test_monthly_paid_hours_shortfall_is_quadratic(
+def test_monthly_paid_hours_shortfall_is_linear(
     assignment_count, expected_penalty
 ):
     assert _monthly_paid_hours_shortfall(assignment_count) == expected_penalty
@@ -1319,7 +1320,7 @@ def test_monthly_paid_hours_shortfall_counts_all_paid_sources():
             external=["21-01-2026"],
             paid_leave=["22-01-2026"],
         )
-        == 3600
+        == 60
     )
 
 
@@ -1329,6 +1330,14 @@ def test_monthly_paid_hours_shortfall_skips_partial_month():
 
 def test_monthly_paid_hours_shortfall_excludes_occasional_agent():
     assert _monthly_paid_hours_shortfall(0, include_in_balance=False) == 0
+
+
+def test_monthly_paid_hours_shortfall_can_be_disabled():
+    assert _monthly_paid_hours_shortfall(0, weight=0) == 0
+
+
+def test_monthly_paid_hours_shortfall_preserves_sub_shift_deficit():
+    assert _monthly_paid_hours_shortfall(12, paid_leave=["22-01-2026"]) == 10
 
 
 def test_paid_hours_balance_is_skipped_with_fewer_than_two_included_agents():
