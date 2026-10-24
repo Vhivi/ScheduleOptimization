@@ -46,7 +46,7 @@ def _load_solver_settings(ctx: SolverContext) -> None:
     - period_balance_weight: the weight of the period balance objective.
     - min_free_weekends_per_horizon: qualifying Sundays required on a complete month.
     - min_monthly_paid_hours: paid-hours target on a complete calendar month.
-    - monthly_paid_hours_shortfall_weight: squared-deficit objective weight.
+    - monthly_paid_hours_shortfall_weight: linear deficit weight per tenth of an hour.
     - weekend_alternation_penalty: objective penalty for repeated weekend states.
     - weekend_monday_night_penalty: objective penalty for three consecutive weekend/Monday nights.
     - coworker_preference_weight: objective weight for coworker preferences.
