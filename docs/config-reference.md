@@ -280,8 +280,10 @@ Supported keys:
   - Paid hours include generated assignments, paid leave, training, and external
     assignments. Hours above the target are not rewarded or penalized.
 - `monthly_paid_hours_shortfall_weight` (integer, default `1`)
-  - Multiplies the squared deficit expressed in tenths of hours. With the default
-    weight, a deficit of 1 hour costs 100 objective points and 12 hours costs 14400.
+  - Multiplies the linear deficit expressed in tenths of hours. With the default
+    weight, a deficit of 1 hour costs 10 objective points, 8 hours costs 80, and
+    12 hours costs 120. Equal total deficits have the same cost regardless of
+    their distribution between agents; the existing balance-gap limits still apply.
   - Set to `0` to disable the monthly target without changing its configured value.
 - `weekend_alternation_penalty` (integer, default `1000`)
   - Strong soft penalty when two consecutive weekends for an agent with
