@@ -254,7 +254,7 @@ def balance_paid_hours(ctx: SolverContext) -> None:
 
 
 def penalize_monthly_paid_hours_shortfall(ctx: SolverContext) -> None:
-    """Penalize the squared paid-hours deficit on complete calendar months."""
+    """Penalize the paid-hours deficit linearly on complete calendar months."""
     target = ctx.min_monthly_paid_hours
     if (
         ctx.monthly_paid_hours_shortfall_weight == 0
@@ -264,22 +264,18 @@ def penalize_monthly_paid_hours_shortfall(ctx: SolverContext) -> None:
         ctx.monthly_paid_hours_shortfall_objective = 0
         return
 
-    squared_deficits = []
+    deficits = []
     for agent in _agents_in_paid_hours_balance(ctx):
         agent_name = agent["name"]
         paid_hours = _paid_hours_total(ctx, agent_name, ctx.week_schedule)
         deficit = ctx.model.NewIntVar(
             0, target, f"monthly_paid_hours_deficit_{agent_name}"
         )
-        squared_deficit = ctx.model.NewIntVar(
-            0, target**2, f"monthly_paid_hours_squared_deficit_{agent_name}"
-        )
         ctx.model.AddMaxEquality(deficit, [target - paid_hours, 0])
-        ctx.model.AddMultiplicationEquality(squared_deficit, [deficit, deficit])
-        squared_deficits.append(squared_deficit)
+        deficits.append(deficit)
 
     ctx.monthly_paid_hours_shortfall_objective = cp_model.LinearExpr.Sum(
-        squared_deficits
+        deficits
     )
 
 
