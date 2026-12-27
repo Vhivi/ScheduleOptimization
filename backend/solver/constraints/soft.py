@@ -383,10 +383,17 @@ def penalize_non_alternating_weekends(ctx: SolverContext) -> None:
         ctx.weekend_alternation_objective = 0
         return
 
+    previous_days = set(ctx.previous_week_schedule)
+    # An empty entry explicitly records rest; dates alone are not a supplied history.
+    has_previous_schedule = any(
+        not shifts or any(day in previous_days for day, _ in shifts)
+        for shifts in ctx.initial_shifts.values()
+    )
     previous_sundays = sorted(
         ctx.day_dates[day]
         for day in ctx.previous_week_schedule
-        if day in ctx.day_dates
+        if has_previous_schedule
+        and day in ctx.day_dates
         and ctx.day_dates[day].weekday() == 6
         and ctx.day_dates[day] < current_sundays[0]
     )
