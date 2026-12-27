@@ -203,6 +203,9 @@
         "include_in_balance": {
           "type": "boolean"
         },
+        "penalize_consecutive_free_weekends": {
+          "type": "boolean"
+        },
         "preferences": {
           "type": "object",
           "additionalProperties": false,

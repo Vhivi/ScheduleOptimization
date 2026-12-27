@@ -3,6 +3,7 @@
     {
       "name": "Agent1",
       "include_in_balance": true,
+      "penalize_consecutive_free_weekends": false,
       "preferences": {
         "preferred": [
           "Jour",
