@@ -402,14 +402,19 @@ def penalize_non_alternating_weekends(ctx: SolverContext) -> None:
         ):
             if previous_free is None or current_free is None:
                 continue
-            changed = ctx.model.NewBoolVar(
-                f"{agent['name']}_weekend_changed_{len(repetitions)}"
-            )
             repeated = ctx.model.NewBoolVar(
                 f"{agent['name']}_weekend_repeated_{len(repetitions)}"
             )
-            ctx.model.AddAbsEquality(changed, current_free - previous_free)
-            ctx.model.Add(repeated + changed == 1)
+            if agent.get("penalize_consecutive_free_weekends", True):
+                changed = ctx.model.NewBoolVar(
+                    f"{agent['name']}_weekend_changed_{len(repetitions)}"
+                )
+                ctx.model.AddAbsEquality(changed, current_free - previous_free)
+                ctx.model.Add(repeated + changed == 1)
+            else:
+                ctx.model.AddMaxEquality(
+                    repeated, [1 - previous_free - current_free, 0]
+                )
             repetitions.append(repeated)
 
     ctx.weekend_alternation_objective = cp_model.LinearExpr.Sum(repetitions)
