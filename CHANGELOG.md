@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-27
+
 ### Added
 
 - Added per-agent `penalize_consecutive_free_weekends`, editable in the configuration interface, to allow successive free weekends without disabling worked-weekend alternation or rest rules.
