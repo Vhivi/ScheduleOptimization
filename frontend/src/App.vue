@@ -207,6 +207,14 @@
           <label>Vacations interdites (virgules)</label>
           <input type="text" :value="joinList(agent.restriction)" @input="setList(agent, 'restriction', $event.target.value)" />
 
+          <label class="inline-control">
+            <input
+              type="checkbox"
+              v-model="agent.penalize_consecutive_free_weekends"
+            />
+            Pénaliser les week-ends libres consécutifs
+          </label>
+
           <label>Indisponibilités `dd-mm-YYYY`</label>
           <input type="text" :value="joinList(agent.unavailable)" @input="setList(agent, 'unavailable', $event.target.value)" />
 
@@ -533,6 +541,7 @@ const WEEKDAY_OPTIONS = [
 function defaultAgent(name = 'NouvelAgent') {
   return {
     name,
+    penalize_consecutive_free_weekends: true,
     preferences: {
       preferred: [],
       avoid: [],
