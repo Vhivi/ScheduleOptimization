@@ -28,9 +28,19 @@ Agent object fields:
 
 - `name` (string, required): unique agent identifier.
 - `include_in_balance` (boolean, optional, default `true`): include the agent in
-  global and per-period paid-hour gap calculations. Set it to `false` for an
-  occasional agent whose workload must not affect team balance. This does not
-  disable coverage, availability, leave, restriction, rest, or weekly-hour rules.
+  global and per-period paid-hour gap calculations, the monthly paid-hours target,
+  weekend alternation, and the complete-month minimum of qualifying Sundays.
+  Set it to `false` for an occasional agent excluded from these rules. Coverage,
+  availability, leave, restrictions, inter-shift rest and weekly-hour caps still apply.
+- `penalize_consecutive_free_weekends` (boolean, optional, default `true`):
+  penalize consecutive free weekends as part of weekend alternation. Set to
+  `false` for an agent whose organization allows successive free weekends,
+  such as a manager who avoids Saturdays and Sundays. When weekend alternation
+  is enabled for an agent included in the balance, consecutive worked weekends
+  remain penalized. This flag does not forbid weekend or night work, or infer a
+  job role. It does not change restrictions, weekday
+  preferences, paid-hour balance or mandatory rest rules. The configuration
+  interface exposes this setting for each agent.
 - `preferences` (object, required):
   - `preferred` (array of shifts)
   - `avoid` (array of shifts)
@@ -47,7 +57,7 @@ Agent object fields:
   agent, for example for a medical or regulatory reason. This field never
   represents work performed on another site.
 - `unavailable` (array of full dates, required): dates where the agent cannot work.
-- `training` (array of full dates, required): dates blocked for training. Each date counts as the paid/worked hours configured by `training_duration_hours` and follows the same 24h-before-night / 48h-after-night rest rules as a day shift. Training and leave cannot overlap; move the leave period when a training date conflicts with it.
+- `training` (array of full dates, required): dates blocked for training. Each date counts as the paid/worked hours configured by `training_duration_hours` and follows the same 25h-before-night / 48h-after-night rest rules as a day shift. Training and leave cannot overlap; move the leave period when a training date conflicts with it.
 - `exclusion` (array of full dates, required): additional blocked dates.
 - `vacations` (array of periods, required):
   - each item: `{ "start": "dd-mm-YYYY", "end": "dd-mm-YYYY" }`
@@ -169,6 +179,8 @@ Validation rules:
 - each segment duration must be positive.
 - segment durations must sum to the parent duration in `vacation_durations`.
 - `penalty` is a soft objective penalty: higher values make half-vacations less preferred without making them impossible.
+  It applies to each assigned segment: two day segments at 500 points cost 1000
+  points in total, before other objective terms.
 
 ### `vacation_colors` (optional)
 
@@ -218,7 +230,7 @@ Notes:
 
 - `is_night` marks an assignment as a night assignment for night-specific safety rules.
 - `requires_next_day_rest` blocks non-night work on the following day.
-- Day/non-night to night assignments require 24h rest; night to day/non-night
+- Day/non-night to night assignments require 25h rest; night to day/non-night
   assignments require 48h rest, both computed from `start_time`/`end_time`.
 - If `Jour` or `Nuit` times are omitted, rest rules use `Jour` 07:00-19:00
   and `Nuit` 19:00-07:00 as defaults.
@@ -250,6 +262,7 @@ Supported keys:
   - Strict maximum worked hours per agent and per ISO calendar week.
   - Counts all generated shift types in `vacations`.
   - Counts each training day using `training_duration_hours`.
+  - Includes the configured duration of dated external assignments.
   - Does not include paid leave hours.
 - `preferred_max_hours_per_rolling_5_days` (number, default `36`)
   - Preferred maximum worked hours in every rolling window of five calendar days.
@@ -258,20 +271,103 @@ Supported keys:
   - The penalty grows with excess hours, favoring a 6-hour half-vacation over
     a 12-hour vacation when either can cover the same remaining need under the
     standard half-vacation penalties.
-  - Counts generated shifts and training, including hours crossing a window
-    boundary; paid leave is excluded.
+  - Counts generated shifts, training and external assignments, including generated
+    shift hours crossing a window boundary; paid leave is excluded.
+  - Each excess hour costs 200 objective points per window. Overlapping windows
+    can penalize the same hours more than once.
 - `global_max_gap` (integer, default `240`)
-  - Maximum paid-hour balance gap between agents over the generated period, in tenths of hours.
+  - Hard maximum paid-hour gap between included agents within a solver run,
+    in tenths of hours (`240` means 24 hours). Multi-month requests are solved
+    month by month, so this is not a combined multi-month balancing target.
 - `period_max_gap` (integer, default `240`)
-  - Maximum paid-hour balance gap between agents inside each period, in tenths of hours.
+  - Hard maximum paid-hour gap between included agents inside each period of
+    that solver run, in tenths of hours (`240` means 24 hours).
 - `optimize_period_balance` (boolean, default `false`)
+  - Adds a soft objective to reduce period gaps further. Setting it to `false`
+    does not disable either hard gap limit.
 - `period_balance_weight` (integer, default `2`)
+  - Multiplies the period gap expressed in tenths of hours when period-balance
+    optimization is enabled: at weight 2, one hour of gap costs 20 points.
+- `min_free_weekends_per_horizon` (integer, default `0`)
+  - On a complete calendar month, minimum number of qualifying Sundays for each
+    agent with `include_in_balance: true`.
+  - A Sunday qualifies when it is entirely free of work and is adjacent to an
+    entirely free Saturday or Monday. Overnight shifts count on every civil day
+    they overlap; training and external assignments count as work.
+  - Leave and unavailability do not count as planned regulatory rest. The check
+    is skipped for incomplete months and does not calculate the three-month average.
+- `min_monthly_paid_hours` (integer, default `152`)
+  - Target applied only to complete calendar months and agents with
+    `include_in_balance: true`.
+  - Paid hours include generated assignments, paid leave, training, and external
+    assignments. Paid leave is credited Monday through Saturday using
+    `vacation_durations.Conge`; Sunday leave still blocks work but adds no paid hours.
+    The planning table uses the same accounting.
+  - This is a soft target, not a mandatory minimum. It is not prorated by month
+    length and does not create additional staffing demand or external assignments.
+    A shortage of available hours can therefore leave an unavoidable deficit.
+    This objective gives no reward or penalty for hours above the target.
+- `monthly_paid_hours_shortfall_weight` (integer, default `1`)
+  - Multiplies the linear deficit expressed in tenths of hours. With the default
+    weight, a deficit of 1 hour costs 10 objective points, 8 hours costs 80, and
+    12 hours costs 120. Equal total deficits have the same cost regardless of
+    their distribution between agents; the existing balance-gap limits still apply.
+  - Set to `0` to disable the monthly target without changing its configured value.
+- `weekend_alternation_penalty` (integer, default `1000`)
+  - Strong soft penalty when two consecutive weekends for an agent with
+    `include_in_balance: true` are both worked or both free.
+  - Consecutive free weekends are exempt for agents whose
+    `penalize_consecutive_free_weekends` is `false`.
+  - The last usable weekend from a supplied continuity schedule is compared
+    with the first weekend generated. Dates alone do not establish a previous
+    weekend as free: a new generation without history skips this comparison.
+    A supplied team history also establishes rest for agents with no assignments;
+    explicit empty continuity entries represent known rest. Current-month manual
+    assignments alone do not establish history. Set to `0` to disable this preference.
+  - A weekend is free when Sunday is free of work and either Saturday or Monday
+    is also free. Overnight shifts count on every civil day they overlap;
+    training and external assignments count as work, while leave and
+    unavailability count as free for this preference.
+    For example, a Friday night overlapping Saturday allows a free weekend only
+    if Sunday and the following Monday are free of work within the known schedule.
 - `weekend_monday_night_penalty` (integer, default `500`)
   - Objective penalty applied once per agent for each consecutive Saturday, Sunday, and Monday all worked on night assignments.
   - Higher values make this sequence less desirable without making it infeasible; set to `0` to disable the preference.
 - `coworker_preference_weight` (integer, default `50`)
   - Multiplies coworker preference scores in the soft objective.
   - Set to `0` to disable coworker preferences without removing them from agents.
+
+### Soft priority calibration
+
+The solver maximizes one weighted score. These priorities remain compensable;
+they are not strict levels that can never be outweighed by several other gains.
+Hard constraints, including the paid-hour gap limits, remain mandatory.
+
+| Objective | Points |
+|---|---:|
+| Explicitly avoided assignment type | -1500 per assignment |
+| Assignment overlapping an avoided weekday | -1500 per assignment, including overnight overlaps |
+| Preferred assignment | +500, versus +1 for an assignment not preferred |
+| Preserve an unlocked existing assignment | +250 per preserved cell |
+| Replace an existing assignment by a full / half assignment | -25 / -50, in addition to losing preservation points |
+| Use an agent at least once | +5 per agent |
+
+Configurable rotation, workload, coworker, half-assignment and paid-hour terms
+are added to these points. For example, with the default coefficients:
+
+- One explicit avoidance costs more than one repeated weekend (1000 points),
+  but two repetitions (2000) can outweigh that avoidance. It remains a preference,
+  not an implicit prohibition.
+- Improving a single preferred assignment over a neutral one gains 499 points,
+  compared with 120 points for recovering 12 missing paid hours at shortfall weight 1.
+- Swapping two unlocked full assignments loses 550 preservation/change points,
+  less than the 1500 gained by eliminating one explicit avoidance, before other terms.
+- Locked entries are still hard constraints even when they conflict with preferences.
+
+The solver's relative gap limit applies to the complete score, so an `OPTIMAL`
+status with a nonzero gap limit does not prove exact optimization of each preference.
+Calibration and tests of individual trade-offs do not guarantee an absolute ordering
+for all combined effects or for different configured weights.
 
 ## Common Mistakes
 

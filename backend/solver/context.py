@@ -49,11 +49,15 @@ class SolverContext:
         num_search_workers (int): Number of parallel search workers for the solver. Default: 0.
         optimize_period_balance (bool): Flag to enable period balancing optimization. Default: False.
         period_balance_weight (int): Weight factor for period balancing objectives. Default: 2.
+        min_monthly_paid_hours (int): Monthly paid-hours target in tenths of hours. Default: 1520.
+        monthly_paid_hours_shortfall_weight (int): Weight per tenth of an hour of monthly deficit. Default: 1.
+        weekend_alternation_penalty (int): Penalty for consecutive weekends with the same state. Default: 1000.
         weekend_monday_night_penalty (int): Penalty for Saturday/Sunday/Monday night sequences. Default: 500.
         coworker_preference_weight (int): Weight for coworker preference scores. Default: 50.
         
         period_balancing_objective (cp_model.LinearExpr | int): Objective expression for balancing workload across periods.
-        weekend_balancing_objective (cp_model.LinearExpr | int): Objective expression for balancing weekend assignments.
+        monthly_paid_hours_shortfall_objective (cp_model.LinearExpr | int): Sum of monthly deficits in tenths of hours.
+        weekend_alternation_objective (cp_model.LinearExpr | int): Count of repeated worked/free weekend states.
         weekend_monday_night_objective (cp_model.LinearExpr | int): Count of penalized night sequences.
         coworker_preference_objective (cp_model.LinearExpr | int): Weighted coworker pairing score before the global coefficient.
         rolling_5_day_excess_hours_objective (cp_model.LinearExpr | int): Worked hours above the preferred five-day threshold.
@@ -97,11 +101,15 @@ class SolverContext:
     optimize_period_balance: bool = False
     period_balance_weight: int = 2
     min_free_weekends_per_horizon: int = 0
+    min_monthly_paid_hours: int = 1520
+    monthly_paid_hours_shortfall_weight: int = 1
+    weekend_alternation_penalty: int = 1000
     weekend_monday_night_penalty: int = 500
     coworker_preference_weight: int = 50
 
     period_balancing_objective: cp_model.LinearExpr | int = 0
-    weekend_balancing_objective: cp_model.LinearExpr | int = 0
+    monthly_paid_hours_shortfall_objective: cp_model.LinearExpr | int = 0
+    weekend_alternation_objective: cp_model.LinearExpr | int = 0
     weekend_monday_night_objective: cp_model.LinearExpr | int = 0
     coworker_preference_objective: cp_model.LinearExpr | int = 0
     rolling_5_day_excess_hours_objective: cp_model.LinearExpr | int = 0

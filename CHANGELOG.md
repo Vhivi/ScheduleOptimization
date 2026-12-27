@@ -9,16 +9,28 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Added per-agent `penalize_consecutive_free_weekends`, editable in the configuration interface, to allow successive free weekends without disabling worked-weekend alternation or rest rules.
+- Added a configurable linear preference limiting paid-hours deficits below 152 hours on complete calendar months for agents included in the balance; this soft target does not create additional staffing demand.
+- Added a strong configurable preference alternating worked and free weekends, including continuity from the supplied previous schedule.
 - Added per-agent `preferences.avoid_weekdays` as a strong soft preference, including overnight assignments that overlap an avoided day.
 - Added a soft, proportional workload penalty above 36 worked hours in any rolling five-day window.
 - Added configurable `training_duration_hours`, shared by solver workload calculations and frontend totals.
 
 ### Changed
 
+- Rebalanced soft priorities with moderate explicit-avoidance penalties, stronger assignment preferences and lighter preservation of unlocked existing assignments; avoidances remain compensable.
+- Increased the day-to-night minimum rest from 24 to 25 hours; the night-to-day minimum remains 48 hours.
+- Kept the hard company rule requiring Saturday and Sunday assignments to be worked together alongside the new time-aware Sunday-rest accounting.
+- Reworked the monthly free-weekend minimum for full-time balanced agents as qualifying Sundays joined to a work-free Saturday or Monday, using real overnight overlaps and fixed training/external work.
+- Limited that monthly regulatory proxy to complete calendar months and excluded leave or unavailability from planned-rest credit.
 - Raised the default strict ISO-week worked-hours cap from 36 to 44 hours.
 
 ### Fixed
 
+- Skipped the previous-weekend alternation comparison when only previous dates, not an actual continuity schedule, are available.
+- Preserved the correct year for manual entries when optimizing an existing planning across New Year's Day.
+- Included paid leave from Monday through Saturday in the planning table's total hours so it matches the solver's paid-hours calculation.
+- Let planning-generation requests wait for the solver instead of failing at the generic 120-second frontend timeout.
 - Preserved coworker preferences when loading and saving configuration in the frontend.
 - Distinguished permanent agent restrictions from dated external-site assignments, which no longer cover local shifts and now count toward workload calculations.
 - Counted half-vacations with their own configured duration when parent shifts define a longer time window.

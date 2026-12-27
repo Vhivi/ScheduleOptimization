@@ -44,7 +44,10 @@ def _load_solver_settings(ctx: SolverContext) -> None:
     - num_search_workers: the number of search workers to use.
     - optimize_period_balance: whether to optimize the period balance.
     - period_balance_weight: the weight of the period balance objective.
-    - min_free_weekends_per_horizon: minimum number of fully free weekends required per agent.
+    - min_free_weekends_per_horizon: qualifying Sundays required on a complete month.
+    - min_monthly_paid_hours: paid-hours target on a complete calendar month.
+    - monthly_paid_hours_shortfall_weight: linear deficit weight per tenth of an hour.
+    - weekend_alternation_penalty: objective penalty for repeated weekend states.
     - weekend_monday_night_penalty: objective penalty for three consecutive weekend/Monday nights.
     - coworker_preference_weight: objective weight for coworker preferences.
 
@@ -67,6 +70,15 @@ def _load_solver_settings(ctx: SolverContext) -> None:
     ctx.optimize_period_balance = bool(solver_config.get("optimize_period_balance", False))
     ctx.period_balance_weight = int(solver_config.get("period_balance_weight", 2))
     ctx.min_free_weekends_per_horizon = int(solver_config.get("min_free_weekends_per_horizon", 0))
+    ctx.min_monthly_paid_hours = int(
+        round(float(solver_config.get("min_monthly_paid_hours", 152)) * 10)
+    )
+    ctx.monthly_paid_hours_shortfall_weight = int(
+        solver_config.get("monthly_paid_hours_shortfall_weight", 1)
+    )
+    ctx.weekend_alternation_penalty = int(
+        solver_config.get("weekend_alternation_penalty", 1000)
+    )
     ctx.weekend_monday_night_penalty = int(
         solver_config.get("weekend_monday_night_penalty", 500)
     )

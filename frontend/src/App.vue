@@ -207,6 +207,14 @@
           <label>Vacations interdites (virgules)</label>
           <input type="text" :value="joinList(agent.restriction)" @input="setList(agent, 'restriction', $event.target.value)" />
 
+          <label class="inline-control">
+            <input
+              type="checkbox"
+              v-model="agent.penalize_consecutive_free_weekends"
+            />
+            Pénaliser les week-ends libres consécutifs
+          </label>
+
           <label>Indisponibilités `dd-mm-YYYY`</label>
           <input type="text" :value="joinList(agent.unavailable)" @input="setList(agent, 'unavailable', $event.target.value)" />
 
@@ -533,6 +541,7 @@ const WEEKDAY_OPTIONS = [
 function defaultAgent(name = 'NouvelAgent') {
   return {
     name,
+    penalize_consecutive_free_weekends: true,
     preferences: {
       preferred: [],
       avoid: [],
@@ -1296,11 +1305,16 @@ export default {
         Object.entries(this.manualSelectedShifts).forEach(([agent, days]) => {
           Object.entries(days || {}).forEach(([dayLabel, value]) => {
             if (!value) return;
-            const [dayPart, monthPart] = dayLabel.split(' ')[1].split('-');
+            const dayIndex = this.manualWeekSchedule.indexOf(dayLabel);
+            const [startYear, startMonth, startDay] = this.startDate.split('-').map(Number);
+            const entryDate = new Date(startYear, startMonth - 1, startDay + dayIndex);
+            const entryYear = entryDate.getFullYear();
+            const entryMonth = String(entryDate.getMonth() + 1).padStart(2, '0');
+            const entryDay = String(entryDate.getDate()).padStart(2, '0');
             const isStatus = value.startsWith('status:');
             payload.manual_entries.push({
               agent,
-              date: `${this.startDate.slice(0, 4)}-${monthPart}-${dayPart}`,
+              date: `${entryYear}-${entryMonth}-${entryDay}`,
               slot: 'day',
               type: isStatus ? 'status' : 'shift',
               value: isStatus ? value.replace('status:', '') : value
@@ -1312,7 +1326,7 @@ export default {
       this.isLoading = true;
       try {
         const endpoint = this.isExistingOptimizationMode ? '/optimize-existing-planning' : '/generate-planning';
-        const response = await apiPost(endpoint, payload);
+        const response = await apiPost(endpoint, payload, { timeout: 0 });
         this.planningResult = response.data.planning;
         this.vacationDurations = response.data.vacation_durations;
         this.assignmentLabels = response.data.assignment_labels || {};

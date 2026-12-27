@@ -3,6 +3,7 @@
     {
       "name": "Agent1",
       "include_in_balance": true,
+      "penalize_consecutive_free_weekends": false,
       "preferences": {
         "preferred": [
           "Jour",
@@ -122,7 +123,10 @@
     "preferred_max_hours_per_rolling_5_days": 36,
     "optimize_period_balance": false,
     "period_balance_weight": 2,
-    "min_free_weekends_per_horizon": 3,
+    "min_free_weekends_per_horizon": 2,
+    "min_monthly_paid_hours": 152,
+    "monthly_paid_hours_shortfall_weight": 1,
+    "weekend_alternation_penalty": 1000,
     "weekend_monday_night_penalty": 500,
     "coworker_preference_weight": 50
   },

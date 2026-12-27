@@ -357,11 +357,11 @@ export default {
     },
     calculateTotalHours(agent, days) {
       return days.reduce((total, day) => {
+        const dayDate = this.resolveDayDate(day);
         if (this.isTrainingDay(agent, day)) {
           return total + this.trainingDuration;
         }
         const externalAssignments = this.externalAssignments?.[agent] || [];
-        const dayDate = this.resolveDayDate(day);
         const dayFull = dayDate ? this.formatConfigDate(dayDate) : null;
         const externalAssignment = externalAssignments.find((item) => item?.date === dayFull);
         if (
@@ -369,6 +369,9 @@ export default {
           && this.externalAssignmentDurations?.[externalAssignment.type]
         ) {
           return total + this.externalAssignmentDurations[externalAssignment.type];
+        }
+        if (this.isVacationDay(agent, day)) {
+          return total + (dayDate?.getDay() !== 0 ? (this.vacationDurations.Conge || 0) : 0);
         }
         const vacation = this.getWorkedAssignmentForAgent(agent, day);
         return total + (this.vacationDurations[vacation] || 0);

@@ -120,6 +120,18 @@
           "type": "integer",
           "minimum": 0
         },
+        "min_monthly_paid_hours": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "monthly_paid_hours_shortfall_weight": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weekend_alternation_penalty": {
+          "type": "integer",
+          "minimum": 0
+        },
         "weekend_monday_night_penalty": {
           "type": "integer",
           "minimum": 0
@@ -189,6 +201,9 @@
           "minLength": 1
         },
         "include_in_balance": {
+          "type": "boolean"
+        },
+        "penalize_consecutive_free_weekends": {
           "type": "boolean"
         },
         "preferences": {

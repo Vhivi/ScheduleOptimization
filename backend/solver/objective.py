@@ -9,15 +9,14 @@ def apply_objective(ctx: SolverContext) -> None:
     """
     Applies the objective function to the model.
 
-    The objective function is composed of three parts: the preferred vacations, the other vacations, and the penalized vacations.
-    The preferred vacations are given a positive weight, the other vacations are given a unit weight, and the penalized vacations are given a negative weight.
-    The objective is to maximize the sum of the preferred vacations and the other vacations, and to minimize the sum of the penalized vacations.
-    If the period balance is optimized, the period balancing objective is subtracted from the main objective.
+    Explicit avoidances carry high, compensable soft weights. Preserving unlocked
+    assignments, rotation, workload smoothing, preferences and paid-hour targets
+    remain weighted trade-offs, not a strict lexicographic hierarchy.
     """
-    weight_preferred = 100
+    weight_preferred = 500
     weight_other = 1
-    weight_avoid = -250
-    weight_avoid_weekday = -1000
+    weight_avoid = -1500
+    weight_avoid_weekday = -1500
     weight_rolling_5_day_excess = 20
 
     objective_preferred_vacations = cp_model.LinearExpr.Sum(
@@ -90,9 +89,9 @@ def apply_objective(ctx: SolverContext) -> None:
         ctx.model.Add(sum(worked_assignments) == 0).OnlyEnforceIf(is_used.Not())
         agent_usage_bonus_terms.append(is_used * agent_usage_bonus_weight)
 
-    preserve_existing_weight = 10000
-    change_existing_full_penalty = 1000
-    change_existing_half_penalty = 2000
+    preserve_existing_weight = 250
+    change_existing_full_penalty = 25
+    change_existing_half_penalty = 50
     preserve_existing_assignments = []
     change_existing_assignments = []
     known_agents = {agent["name"] for agent in ctx.agents}
@@ -124,8 +123,10 @@ def apply_objective(ctx: SolverContext) -> None:
         + cp_model.LinearExpr.Sum(preserve_existing_assignments)
         - half_vacation_penalties
         - cp_model.LinearExpr.Sum(change_existing_assignments)
-        - ctx.weekend_balancing_objective
+        - ctx.weekend_alternation_penalty * ctx.weekend_alternation_objective
         - ctx.weekend_monday_night_penalty * ctx.weekend_monday_night_objective
+        - ctx.monthly_paid_hours_shortfall_weight
+        * ctx.monthly_paid_hours_shortfall_objective
         - weight_rolling_5_day_excess * ctx.rolling_5_day_excess_hours_objective
         + ctx.coworker_preference_weight * ctx.coworker_preference_objective
     )

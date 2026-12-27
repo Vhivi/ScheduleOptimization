@@ -955,7 +955,6 @@ def test_diagnose_manual_entry_conflicts_detects_training_two_days_after_night()
 
 def test_diagnose_manual_entry_conflicts_uses_day_to_night_rest_for_training():
     config = deepcopy(load_default_config())
-    config["vacation_metadata"]["Nuit"]["start_time"] = "18:00"
     agent = config["agents"][0]
     agent["training"] = ["12-01-2026"]
 
@@ -1011,6 +1010,12 @@ def test_relaxed_constraints_do_not_include_soft_weekend_monday_nights():
     constraints = [diagnostic["constraint"] for diagnostic in RELAXED_CONSTRAINT_DIAGNOSTICS]
 
     assert "block_monday_night_after_weekend_nights" not in constraints
+
+
+def test_relaxed_constraints_include_hard_full_weekends():
+    constraints = [diagnostic["constraint"] for diagnostic in RELAXED_CONSTRAINT_DIAGNOSTICS]
+
+    assert "enforce_full_weekend_composition" in constraints
 
 
 def test_probe_relaxed_hard_constraints_uses_generic_rest_wording():

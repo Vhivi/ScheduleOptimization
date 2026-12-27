@@ -240,6 +240,38 @@ describe('App.vue', () => {
     expect(payload.training_duration_hours).toBe(7);
   });
 
+  it('loads, edits and saves the individual consecutive free weekend policy', async () => {
+    const wrapper = shallowMount(App, {
+      global: { stubs: { PlanningTable: true } },
+    });
+    await Promise.resolve();
+    await wrapper.vm.$nextTick();
+    const config = {
+      ...wrapper.vm.configData,
+      agents: [
+        { name: 'Manager', penalize_consecutive_free_weekends: false },
+        { name: 'Rotating' },
+      ],
+    };
+    await wrapper.vm.applyConfigToState(config);
+    await wrapper.setData({ activeMode: 'config' });
+
+    const policyInputs = wrapper.findAll('.agent-card').map((card) => card
+      .findAll('label.inline-control')
+      .find((label) => label.text().includes('Pénaliser les week-ends libres consécutifs'))
+      .find('input'));
+    expect(policyInputs[0].element.checked).toBe(false);
+    expect(policyInputs[1].element.checked).toBe(true);
+    expect(wrapper.vm.buildConfigPayload().agents[0].penalize_consecutive_free_weekends)
+      .toBe(false);
+
+    await policyInputs[0].setValue(true);
+    expect(wrapper.vm.buildConfigPayload().agents[0].penalize_consecutive_free_weekends)
+      .toBe(true);
+    wrapper.vm.addAgent();
+    expect(wrapper.vm.configData.agents[2].penalize_consecutive_free_weekends).toBe(true);
+  });
+
   it('renders structured blocking reason segments', async () => {
     const wrapper = shallowMount(App, {
       global: {
@@ -295,7 +327,7 @@ describe('App.vue', () => {
     expect(text).toContain('Agent1: statut bloquant');
   });
 
-  it('sends the strict existing assignment option when optimizing existing planning', async () => {
+  it('sends the strict option and preserves manual entry dates across a new year', async () => {
     apiPost.mockResolvedValueOnce({
       data: {
         planning: {},
@@ -303,7 +335,7 @@ describe('App.vue', () => {
         assignment_labels: {},
         vacation_colors: {},
         assignable_vacations: ['Jour', 'Jour matin'],
-        week_schedule: ['Lun. 05-01'],
+        week_schedule: ['Jeu. 31-12', 'Ven. 01-01'],
         holidays: [],
         unavailable: {},
         dayOff: {},
@@ -333,17 +365,18 @@ describe('App.vue', () => {
     await wrapper.setData({
       activeMode: 'planning',
       generationMode: 'existing',
-      startDate: '2026-01-05',
-      endDate: '2026-01-05',
+      startDate: '2026-12-31',
+      endDate: '2027-01-01',
       existingAssignmentsStrict: false,
       agents: [{ name: 'Agent1' }],
-      manualWeekSchedule: ['Lun. 05-01'],
+      manualWeekSchedule: ['Jeu. 31-12', 'Ven. 01-01'],
     });
     await wrapper.vm.$nextTick();
     await wrapper.setData({
       manualSelectedShifts: {
         Agent1: {
-          'Lun. 05-01': 'Jour matin',
+          'Jeu. 31-12': '',
+          'Ven. 01-01': 'Jour matin',
         },
       },
     });
@@ -351,19 +384,19 @@ describe('App.vue', () => {
     await wrapper.vm.generatePlanning();
 
     expect(apiPost).toHaveBeenCalledWith('/optimize-existing-planning', {
-      start_date: '2026-01-05',
-      end_date: '2026-01-05',
+      start_date: '2026-12-31',
+      end_date: '2027-01-01',
       manual_entries: [
         {
           agent: 'Agent1',
-          date: '2026-01-05',
+          date: '2027-01-01',
           slot: 'day',
           type: 'shift',
           value: 'Jour matin',
         },
       ],
       existing_assignments_strict: false,
-    });
+    }, { timeout: 0 });
   });
 
   it('sends half-vacation continuity assignments to the common generation endpoint', async () => {
@@ -416,6 +449,6 @@ describe('App.vue', () => {
       initial_shifts: {
         Agent1: [['Lun. 29-12', 'Jour matin']],
       },
-    });
+    }, { timeout: 0 });
   });
 });

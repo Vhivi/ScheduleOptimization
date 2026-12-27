@@ -7,8 +7,8 @@ const client = axios.create({
   timeout: 120000
 });
 
-export function apiPost(path, payload) {
-  return client.post(path, payload);
+export function apiPost(path, payload, options) {
+  return client.post(path, payload, options);
 }
 
 export function apiGet(path) {

@@ -1275,8 +1275,8 @@ RELAXED_CONSTRAINT_DIAGNOSTICS = [
     },
     {
         "constraint": "enforce_min_free_weekends_per_horizon",
-        "label": "minimum de week-ends libres",
-        "detail": "Le minimum de week-ends libres demandé semble trop contraignant sur cette période.",
+        "label": "minimum de dimanches de repos",
+        "detail": "Le minimum de dimanches accolés à un samedi ou un lundi de repos semble trop contraignant sur ce mois.",
     },
     {
         "constraint": "avoid_day_after_night",
