@@ -343,6 +343,88 @@ def test_weekend_alternation_uses_previous_schedule(
     assert solver.Value(ctx.weekend_alternation_objective) == expected_repetitions
 
 
+@pytest.mark.parametrize("manual_current_shifts", [False, True])
+def test_weekend_alternation_ignores_previous_dates_without_history(
+    manual_current_shifts,
+):
+    shifts = [
+        ("Sam. 10-01", "Jour"),
+        ("Dim. 11-01", "Jour"),
+        ("Sam. 24-01", "Jour"),
+        ("Dim. 25-01", "Jour"),
+    ]
+    ctx = _monthly_sunday_context(
+        shifts, previous_shifts=[], min_free_weekends=0
+    )
+    ctx.initial_shifts = {"Agent": shifts} if manual_current_shifts else {}
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == 0
+
+
+def test_weekend_alternation_keeps_known_rest_from_team_history():
+    ctx = _monthly_sunday_context(
+        [
+            ("Sam. 10-01", "Jour"),
+            ("Dim. 11-01", "Jour"),
+            ("Sam. 24-01", "Jour"),
+            ("Dim. 25-01", "Jour"),
+        ],
+        previous_shifts=[],
+        min_free_weekends=0,
+    )
+    ctx.agents.append({"name": "Colleague", "include_in_balance": False})
+    ctx.initial_shifts = {
+        "Colleague": [("Sam. 27-12", "Jour"), ("Dim. 28-12", "Jour")]
+    }
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == 1
+
+
+@pytest.mark.parametrize(
+    ("forced_shifts", "penalize_free", "expected_repetitions"),
+    [
+        ([], True, 3),
+        ([], False, 0),
+        (
+            [
+                ("Sam. 03-01", "Jour"),
+                ("Dim. 04-01", "Jour"),
+                ("Sam. 10-01", "Jour"),
+                ("Dim. 11-01", "Jour"),
+            ],
+            False,
+            1,
+        ),
+    ],
+)
+def test_weekend_alternation_can_allow_consecutive_free_weekends(
+    forced_shifts, penalize_free, expected_repetitions
+):
+    ctx = _monthly_sunday_context(forced_shifts, min_free_weekends=0)
+    ctx.agents[0]["penalize_consecutive_free_weekends"] = penalize_free
+    penalize_non_alternating_weekends(ctx)
+
+    solver = cp_model.CpSolver()
+    assert solver.Solve(ctx.model) == cp_model.OPTIMAL
+    assert solver.Value(ctx.weekend_alternation_objective) == expected_repetitions
+
+
+def test_allowing_consecutive_free_weekends_keeps_minimum_rest_mandatory():
+    ctx = _monthly_sunday_context(
+        [("Dim. 11-01", "Nuit")], min_free_weekends=4
+    )
+    ctx.agents[0]["penalize_consecutive_free_weekends"] = False
+    enforce_min_free_weekends_per_horizon(ctx)
+
+    assert cp_model.CpSolver().Solve(ctx.model) == cp_model.INFEASIBLE
+
+
 @pytest.mark.parametrize(
     "absence",
     [

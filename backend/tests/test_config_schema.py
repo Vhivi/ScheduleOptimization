@@ -63,6 +63,27 @@ def test_schema_accepts_avoid_weekdays():
     assert list(Draft202012Validator(schema).iter_errors(example)) == []
 
 
+@pytest.mark.parametrize("value", [False, True])
+def test_schema_accepts_consecutive_free_weekend_policy(value):
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["agents"][0]["penalize_consecutive_free_weekends"] = value
+
+    assert list(Draft202012Validator(schema).iter_errors(example)) == []
+
+
+@pytest.mark.parametrize("value", [0, "false", None])
+def test_schema_rejects_invalid_consecutive_free_weekend_policy(value):
+    schema = _load_json(SCHEMA_PATH)
+    example = _load_json(EXAMPLE_PATH)
+    example["agents"][0]["penalize_consecutive_free_weekends"] = value
+
+    errors = list(Draft202012Validator(schema).iter_errors(example))
+    assert any(
+        "penalize_consecutive_free_weekends" in error.path for error in errors
+    )
+
+
 def test_schema_rejects_unknown_avoid_weekday():
     schema = _load_json(SCHEMA_PATH)
     example = _load_json(EXAMPLE_PATH)

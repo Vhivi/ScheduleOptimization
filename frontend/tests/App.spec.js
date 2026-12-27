@@ -240,6 +240,38 @@ describe('App.vue', () => {
     expect(payload.training_duration_hours).toBe(7);
   });
 
+  it('loads, edits and saves the individual consecutive free weekend policy', async () => {
+    const wrapper = shallowMount(App, {
+      global: { stubs: { PlanningTable: true } },
+    });
+    await Promise.resolve();
+    await wrapper.vm.$nextTick();
+    const config = {
+      ...wrapper.vm.configData,
+      agents: [
+        { name: 'Manager', penalize_consecutive_free_weekends: false },
+        { name: 'Rotating' },
+      ],
+    };
+    await wrapper.vm.applyConfigToState(config);
+    await wrapper.setData({ activeMode: 'config' });
+
+    const policyInputs = wrapper.findAll('.agent-card').map((card) => card
+      .findAll('label.inline-control')
+      .find((label) => label.text().includes('Pénaliser les week-ends libres consécutifs'))
+      .find('input'));
+    expect(policyInputs[0].element.checked).toBe(false);
+    expect(policyInputs[1].element.checked).toBe(true);
+    expect(wrapper.vm.buildConfigPayload().agents[0].penalize_consecutive_free_weekends)
+      .toBe(false);
+
+    await policyInputs[0].setValue(true);
+    expect(wrapper.vm.buildConfigPayload().agents[0].penalize_consecutive_free_weekends)
+      .toBe(true);
+    wrapper.vm.addAgent();
+    expect(wrapper.vm.configData.agents[2].penalize_consecutive_free_weekends).toBe(true);
+  });
+
   it('renders structured blocking reason segments', async () => {
     const wrapper = shallowMount(App, {
       global: {
